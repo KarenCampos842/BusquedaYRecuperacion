@@ -1,0 +1,32 @@
+<footer class="pie">
+  <div class="container-xl py-5">
+    <div class="row g-4">
+      <div class="col-md-5">
+        <p class="pie-marca">Sistema de Búsqueda</p>
+        <p class="mb-0">
+          Búsqueda y recuperación de información en español sobre artículos de MDN Web Docs y documentos PDF,
+          con análisis del texto, relevancia ponderada y facetas.
+        </p>
+      </div>
+
+      <nav class="col-6 col-md-3 offset-md-1" aria-label="Secciones">
+        <h2 class="pie-titulo">Secciones</h2>
+        <ul class="list-unstyled mb-0">
+          <li><a routerLink="/">Buscar</a></li>
+          <li><a routerLink="/importar">Importar PDF</a></li>
+        </ul>
+      </nav>
+
+      <div class="col-6 col-md-3">
+        <h2 class="pie-titulo">Tecnología</h2>
+        <ul class="list-unstyled mb-0">
+          <li>Apache Solr</li>
+          <li>FastAPI</li>
+          <li>Angular y Bootstrap</li>
+        </ul>
+      </div>
+    </div>
+
+    <p class="pie-legal">© {{ anio }} Sistema de Búsqueda · Proyecto de Recuperación de Información</p>
+  </div>
+</footer>

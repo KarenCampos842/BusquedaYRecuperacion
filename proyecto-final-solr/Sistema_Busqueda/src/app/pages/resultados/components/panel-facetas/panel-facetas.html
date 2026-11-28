@@ -1,0 +1,68 @@
+<div class="facetas">
+  <fieldset class="faceta" [disabled]="deshabilitado()">
+    <legend class="faceta-titulo">Categoría</legend>
+    @for (opcion of opcionesCategoria(); track opcion.valor) {
+      <div class="form-check">
+        <input
+          class="form-check-input"
+          type="checkbox"
+          [id]="'faceta-categoria-' + opcion.valor"
+          [checked]="categorias().includes(opcion.valor)"
+          (change)="alternarCategoria.emit(opcion.valor)"
+        />
+        <label class="form-check-label faceta-opcion" [for]="'faceta-categoria-' + opcion.valor">
+          <app-insignia-categoria [categoria]="opcion.valor" />
+          <span class="faceta-total cifras">{{ opcion.total }}</span>
+        </label>
+      </div>
+    } @empty {
+      <p class="small text-secondary mb-0">Sin categorías para esta búsqueda.</p>
+    }
+  </fieldset>
+
+  <fieldset class="faceta" [disabled]="deshabilitado()">
+    <legend class="faceta-titulo">Tipo de fuente</legend>
+    <div class="form-check">
+      <input
+        class="form-check-input"
+        type="radio"
+        name="faceta-tipo-fuente"
+        id="faceta-tipo-todos"
+        [checked]="tipoFuente() === null"
+        (change)="cambiarTipoFuente.emit(null)"
+      />
+      <label class="form-check-label faceta-opcion" for="faceta-tipo-todos">
+        <span>Todas las fuentes</span>
+        <span class="faceta-total cifras">{{ totalTipos() }}</span>
+      </label>
+    </div>
+    @for (opcion of opcionesTipo(); track opcion.valor) {
+      <div class="form-check">
+        <input
+          class="form-check-input"
+          type="radio"
+          name="faceta-tipo-fuente"
+          [id]="'faceta-tipo-' + opcion.valor"
+          [checked]="tipoFuente() === opcion.valor"
+          (change)="cambiarTipoFuente.emit(opcion.valor)"
+        />
+        <label class="form-check-label faceta-opcion" [for]="'faceta-tipo-' + opcion.valor">
+          <span>
+            <i
+              [class]="opcion.valor === 'pdf' ? 'bi bi-file-earmark-pdf me-1' : 'bi bi-globe2 me-1'"
+              aria-hidden="true"
+            ></i>
+            {{ etiquetasTipo[opcion.valor] }}
+          </span>
+          <span class="faceta-total cifras">{{ opcion.total }}</span>
+        </label>
+      </div>
+    }
+  </fieldset>
+
+  @if (hayFiltros()) {
+    <button class="btn btn-outline-primary btn-sm w-100" type="button" (click)="limpiar.emit()">
+      <i class="bi bi-x-circle me-1" aria-hidden="true"></i>Limpiar filtros
+    </button>
+  }
+</div>

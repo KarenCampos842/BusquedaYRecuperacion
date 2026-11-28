@@ -1,0 +1,83 @@
+<section #hero class="hero" aria-labelledby="titulo-inicio">
+  <div class="hero-lineas" aria-hidden="true"></div>
+  <div class="hero-lente" aria-hidden="true"></div>
+  <div class="hero-anillo" aria-hidden="true"></div>
+
+  <div class="container-xl hero-contenido">
+    <h1 id="titulo-inicio" class="hero-titulo aparecer">
+      Encuentra lo que necesitas en la <span class="hero-destacado">documentación web</span>
+    </h1>
+    <p class="hero-descripcion aparecer" style="--retraso: 90ms">
+      Artículos de MDN Web Docs sobre JavaScript, HTML y CSS, y tus propios documentos PDF, en un solo buscador en
+      español.
+    </p>
+
+    <div class="hero-busqueda aparecer" style="--retraso: 180ms">
+      <app-barra-busqueda [grande]="true" />
+    </div>
+
+    <div class="hero-ideas aparecer" style="--retraso: 270ms">
+      <span class="hero-ideas-etiqueta">Prueba con</span>
+      <ul class="hero-ideas-lista">
+        @for (idea of ideas; track idea) {
+          <li><a class="idea" routerLink="/buscar" [queryParams]="{ q: idea }">{{ idea }}</a></li>
+        }
+      </ul>
+    </div>
+
+    <button
+      class="hero-avanzada aparecer"
+      style="--retraso: 360ms"
+      type="button"
+      aria-controls="busqueda-avanzada"
+      [attr.aria-expanded]="avanzadaVisible()"
+      (click)="avanzadaVisible.set(!avanzadaVisible())"
+    >
+      <i class="bi bi-sliders" aria-hidden="true"></i>
+      Búsqueda avanzada
+      <i class="bi bi-chevron-down hero-avanzada-flecha" aria-hidden="true"></i>
+    </button>
+
+    <div
+      id="busqueda-avanzada"
+      class="hero-plegable"
+      [class.abierto]="avanzadaVisible()"
+      [attr.inert]="avanzadaVisible() ? null : ''"
+    >
+      <div class="hero-plegable-interior">
+        <div class="panel hero-panel-avanzado">
+          <app-constructor-booleano />
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="container-xl importar-seccion" aria-labelledby="titulo-importar-inicio">
+  <div class="importar-tarjeta aparecer" style="--retraso: 420ms">
+    <div class="importar-texto">
+      <span class="importar-icono" aria-hidden="true"><i class="bi bi-file-earmark-pdf"></i></span>
+      <h2 id="titulo-importar-inicio" class="importar-titulo">Agrega tus propios documentos PDF</h2>
+      <p class="importar-descripcion">
+        Importa apuntes, guías o manuales de hasta 10 MB. Su texto se indexa y aparece en los resultados junto a los
+        artículos de MDN.
+      </p>
+      <a class="btn btn-primary btn-lg" routerLink="/importar">
+        <i class="bi bi-upload me-2" aria-hidden="true"></i>Importar PDF
+      </a>
+    </div>
+
+    <a
+      class="importar-zona"
+      routerLink="/importar"
+      [class.activa]="arrastrando()"
+      (dragover)="alArrastrar($event, true)"
+      (dragleave)="alArrastrar($event, false)"
+      (drop)="alSoltar($event)"
+    >
+      <span class="importar-hoja" aria-hidden="true"><i class="bi bi-file-earmark-arrow-up"></i></span>
+      <span class="importar-zona-titulo">Arrastra un PDF aquí</span>
+      <span class="importar-zona-detalle">o haz clic para elegir un archivo</span>
+    </a>
+  </div>
+</section>

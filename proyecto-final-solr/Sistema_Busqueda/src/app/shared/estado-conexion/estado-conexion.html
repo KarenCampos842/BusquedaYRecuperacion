@@ -1,0 +1,18 @@
+@if (conexion.modo() === 'demo') {
+  <button
+    class="estado estado-demo"
+    type="button"
+    [title]="conexion.detalle() + ' Haz clic para volver a comprobar.'"
+    [disabled]="conexion.comprobando()"
+    (click)="conexion.verificar()"
+  >
+    <span class="estado-punto" aria-hidden="true"></span>
+    {{ etiqueta() }}
+    <span class="visually-hidden">. {{ conexion.detalle() }} Volver a comprobar.</span>
+  </button>
+} @else {
+  <span [class]="'estado estado-' + conexion.modo()" role="status" [title]="conexion.detalle()">
+    <span class="estado-punto" aria-hidden="true"></span>
+    {{ etiqueta() }}
+  </span>
+}

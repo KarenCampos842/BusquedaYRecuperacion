@@ -1,0 +1,45 @@
+<header class="encabezado" [class.encabezado-elevado]="desplazado()">
+  <div class="container-xl encabezado-fila">
+    <a class="marca" routerLink="/" aria-label="Sistema de Búsqueda, ir al inicio">
+      <img class="marca-icono" src="marca.png" alt="" width="44" height="44" />
+      <span class="marca-texto">
+        <span class="marca-nombre">Sistema de <strong>Búsqueda</strong></span>
+        <span class="marca-lema">Documentación web en español</span>
+      </span>
+    </a>
+
+    @if (seccion() === 'buscar') {
+      <app-barra-busqueda class="encabezado-busqueda" [consultaInicial]="consulta()" />
+    }
+
+    <div class="encabezado-acciones">
+      <nav aria-label="Principal">
+        <ul class="navegacion">
+          <li>
+            <a
+              routerLink="/"
+              [class.activo]="seccion() === '' || seccion() === 'buscar'"
+              [attr.aria-current]="seccion() === '' ? 'page' : null"
+            >
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <span>Buscar</span>
+            </a>
+          </li>
+          <li>
+            <a
+              routerLink="/importar"
+              [class.activo]="seccion() === 'importar'"
+              [attr.aria-current]="seccion() === 'importar' ? 'page' : null"
+            >
+              <i class="bi bi-file-earmark-arrow-up" aria-hidden="true"></i>
+              <span>Importar PDF</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+      <app-estado-conexion />
+    </div>
+  </div>
+
+  <div class="encabezado-linea" [class.cargando]="actividad.activa()" role="presentation"></div>
+</header>
