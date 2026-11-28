@@ -1,0 +1,228 @@
+{
+  "initArgs":{"ignoreCase":false},
+  "initializedOn":"2026-11-26T23:30:38.172Z",
+  "managedMap":{
+    "ancla":[
+      "ancla",
+      "hipervinculo",
+      "vinculo"],
+    "anclas":[
+      "anclas",
+      "hipervinculos",
+      "vinculos"],
+    "array":[
+      "array",
+      "arreglo",
+      "matriz"],
+    "arrays":[
+      "arrays",
+      "arreglos",
+      "matrices"],
+    "arreglo":[
+      "array",
+      "arreglo",
+      "matriz"],
+    "arreglos":[
+      "arrays",
+      "arreglos",
+      "matrices"],
+    "asincrona":[
+      "asincrona",
+      "asincronico",
+      "asincrono",
+      "async"],
+    "asincronico":[
+      "asincrona",
+      "asincronico",
+      "asincrono",
+      "async"],
+    "asincrono":[
+      "asincrona",
+      "asincronico",
+      "asincrono",
+      "async"],
+    "async":[
+      "asincrona",
+      "asincronico",
+      "asincrono",
+      "async"],
+    "boolean":[
+      "boolean",
+      "booleano"],
+    "booleano":[
+      "boolean",
+      "booleano"],
+    "borde":[
+      "borde",
+      "border"],
+    "border":[
+      "borde",
+      "border"],
+    "borders":[
+      "borders",
+      "bordes"],
+    "bordes":[
+      "borders",
+      "bordes"],
+    "cadena de caracteres":[
+      "cadena de caracteres",
+      "cadena de texto",
+      "string"],
+    "cadena de texto":[
+      "cadena de caracteres",
+      "cadena de texto",
+      "string"],
+    "cadenas de caracteres":[
+      "cadenas de caracteres",
+      "cadenas de texto",
+      "strings"],
+    "cadenas de texto":[
+      "cadenas de caracteres",
+      "cadenas de texto",
+      "strings"],
+    "clase":[
+      "clase",
+      "class"],
+    "clases":[
+      "clases",
+      "classes"],
+    "class":[
+      "clase",
+      "class"],
+    "classes":[
+      "clases",
+      "classes"],
+    "date":[
+      "date",
+      "fecha"],
+    "expresion regular":[
+      "expresion regular",
+      "regex",
+      "regexp"],
+    "expresiones regulares":[
+      "expresiones regulares",
+      "regexps"],
+    "fecha":[
+      "date",
+      "fecha"],
+    "font":[
+      "font",
+      "tipografia"],
+    "funcion":[
+      "funcion",
+      "function"],
+    "funciones":[
+      "funciones",
+      "functions"],
+    "function":[
+      "funcion",
+      "function"],
+    "functions":[
+      "funciones",
+      "functions"],
+    "hipervinculo":[
+      "ancla",
+      "hipervinculo",
+      "vinculo"],
+    "hipervinculos":[
+      "anclas",
+      "hipervinculos",
+      "vinculos"],
+    "margen":[
+      "margen",
+      "margin"],
+    "margenes":[
+      "margenes",
+      "margins"],
+    "margin":[
+      "margen",
+      "margin"],
+    "margins":[
+      "margenes",
+      "margins"],
+    "matrices":[
+      "arrays",
+      "arreglos",
+      "matrices"],
+    "matriz":[
+      "array",
+      "arreglo",
+      "matriz"],
+    "number":[
+      "number",
+      "numero"],
+    "numbers":[
+      "numbers",
+      "numeros"],
+    "numero":[
+      "number",
+      "numero"],
+    "numeros":[
+      "numbers",
+      "numeros"],
+    "object":[
+      "object",
+      "objeto"],
+    "objects":[
+      "objects",
+      "objetos"],
+    "objeto":[
+      "object",
+      "objeto"],
+    "objetos":[
+      "objects",
+      "objetos"],
+    "padding":[
+      "padding",
+      "relleno"],
+    "promesa":[
+      "promesa",
+      "promise"],
+    "promesas":[
+      "promesas",
+      "promises"],
+    "promise":[
+      "promesa",
+      "promise"],
+    "promises":[
+      "promesas",
+      "promises"],
+    "regex":[
+      "expresion regular",
+      "regex",
+      "regexp"],
+    "regexp":[
+      "expresion regular",
+      "regex",
+      "regexp"],
+    "regexps":[
+      "expresiones regulares",
+      "regexps"],
+    "relleno":[
+      "padding",
+      "relleno"],
+    "simbolo":[
+      "simbolo",
+      "symbol"],
+    "string":[
+      "cadena de caracteres",
+      "cadena de texto",
+      "string"],
+    "strings":[
+      "cadenas de caracteres",
+      "cadenas de texto",
+      "strings"],
+    "symbol":[
+      "simbolo",
+      "symbol"],
+    "tipografia":[
+      "font",
+      "tipografia"],
+    "vinculo":[
+      "ancla",
+      "hipervinculo",
+      "vinculo"],
+    "vinculos":[
+      "anclas",
+      "hipervinculos",
+      "vinculos"]}}

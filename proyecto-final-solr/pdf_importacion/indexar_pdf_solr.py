@@ -10,14 +10,14 @@ import json
 from pathlib import Path
 import sys
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request
 from urllib.error import HTTPError, URLError
 
 from pdf_importacion.documento_solr import (
     CAMPOS, ErrorDocumentoPDF, convertir_pdf_a_documento, validar_documento_pdf,
 )
+from analisis_es.destino_solr import ErrorDestinoSolr, abrir_solr, proteger_peticion, url_solr
 
-BASE = "http://localhost:8983/solr"
 CORE = "ri"
 CONFIRMACION = "INDEXAR PDF EN ri"
 CAMPOS_MD = ("id", "categoria", "tipo_fuente")
@@ -28,11 +28,12 @@ class ErrorIndicePDF(RuntimeError):
 
 
 def _json_http(metodo: str, url: str, cuerpo=None):
+    proteger_peticion(metodo, url, cuerpo)
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
     peticion = Request(url, data=datos, method=metodo,
                        headers={"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"})
     try:
-        with urlopen(peticion, timeout=20) as respuesta:
+        with abrir_solr(peticion, timeout=20) as respuesta:
             salida = json.loads(respuesta.read().decode("utf-8"))
     except (HTTPError, URLError, TimeoutError, ValueError, OSError) as exc:
         raise ErrorIndicePDF(f"Solr no respondió correctamente: {exc}") from exc
@@ -42,7 +43,7 @@ def _json_http(metodo: str, url: str, cuerpo=None):
 
 
 def _consultar(endpoint: str, params: dict):
-    return _json_http("GET", f"{BASE}/{CORE}/{endpoint}?" + urlencode(params))
+    return _json_http("GET", f"{url_solr()}/{CORE}/{endpoint}?" + urlencode(params))
 
 
 def _ids_mdn_aprobados() -> dict[str, str]:
@@ -134,14 +135,17 @@ def importar_documento_pdf(documento: dict, *, aplicar: bool = False, confirmar:
     """
     if aplicar and confirmar != CONFIRMACION:
         raise ErrorIndicePDF(f"Falta confirmación explícita: {CONFIRMACION!r}")
+    actualizacion = f"{url_solr()}/{CORE}/update"
+    if aplicar:
+        proteger_peticion("POST", actualizacion, [documento])
     estado = _preflight(documento)
     if not aplicar:
         return {"estado": "simulacion", "accion": "omitir" if estado == "existente" else "crear", "id": documento["id"]}
     if estado == "existente":
         return {"estado": "ya_indexado", "id": documento["id"]}
-    url = f"{BASE}/{CORE}/update?" + urlencode({"overwrite": "true", "wt": "json"})
+    url = actualizacion + "?" + urlencode({"overwrite": "true", "wt": "json"})
     _json_http("POST", url, [documento])
-    _json_http("POST", f"{BASE}/{CORE}/update?wt=json", {"commit": {"waitSearcher": True}})
+    _json_http("POST", actualizacion + "?wt=json", {"commit": {"waitSearcher": True}})
     # Comprobación de estado después de commit, sin reintento automático.
     if _preflight(documento) != "existente":
         raise ErrorIndicePDF("No se pudo confirmar el PDF tras el commit; revisar ri manualmente")
@@ -172,7 +176,7 @@ def main(argv=None) -> int:
             resultado = importar_documento_pdf(doc, aplicar=a.aplicar, confirmar=a.confirmar)
         print(json.dumps(resultado, ensure_ascii=False, indent=2))
         return 0
-    except (ErrorDocumentoPDF, ErrorIndicePDF, OSError, FileExistsError) as e:
+    except (ErrorDocumentoPDF, ErrorIndicePDF, ErrorDestinoSolr, OSError) as e:
         print(f"Importación detenida: {e}", file=sys.stderr)
         return 1
 

@@ -1,0 +1,52 @@
+﻿{
+    "responseHeader":  {
+                           "status":  0,
+                           "QTime":  43
+                       },
+    "response":  {
+                     "numFound":  0,
+                     "start":  0,
+                     "numFoundExact":  true,
+                     "docs":  [
+
+                              ]
+                 },
+    "spellcheck":  {
+                       "suggestions":  {
+                                           "funcíon":  {
+                                                           "numFound":  4,
+                                                           "startOffset":  0,
+                                                           "endOffset":  7,
+                                                           "origFreq":  0,
+                                                           "suggestion":  [
+                                                                              {
+                                                                                  "word":  "función",
+                                                                                  "freq":  25
+                                                                              },
+                                                                              {
+                                                                                  "word":  "function",
+                                                                                  "freq":  21
+                                                                              },
+                                                                              {
+                                                                                  "word":  "funciona",
+                                                                                  "freq":  17
+                                                                              },
+                                                                              {
+                                                                                  "word":  "funcione",
+                                                                                  "freq":  1
+                                                                              }
+                                                                          ]
+                                                       }
+                                       },
+                       "correctlySpelled":  false,
+                       "collations":  {
+                                          "collation":  {
+                                                            "collationQuery":  "función",
+                                                            "hits":  25,
+                                                            "misspellingsAndCorrections":  {
+                                                                                               "funcíon":  "función"
+                                                                                           }
+                                                        }
+                                      }
+                   }
+}

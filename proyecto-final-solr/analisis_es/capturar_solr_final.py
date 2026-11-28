@@ -12,12 +12,14 @@ import re
 import sys
 from urllib.parse import parse_qs, quote, urlsplit
 from urllib.request import urlopen
+from configuracion import url_solr
+from analisis_es.destino_solr import ErrorDestinoSolr, URL_PREDETERMINADA
 from uuid import uuid4
 
 RAIZ = Path(__file__).resolve().parents[1]
 VALIDACIONES = RAIZ / "analisis_es/resultados/evidencia_final"
 DESTINO = RAIZ / "docs/evidencias/P09-03"
-BASE = "http://localhost:8983"
+BASE = URL_PREDETERMINADA.removesuffix("/solr")
 GRUPOS = {"preprocesamiento": 7, "sinonimos": 5}
 CONSULTAS = {
     ("preprocesamiento", 2): ("A01", "b"),
@@ -340,6 +342,12 @@ def main():
     modo.add_argument("--revision", action="store_true", help="Guardar la ejecución en una carpeta nueva")
     modo.add_argument("--manual", action="store_true", help="Modo de revisión con captura manual de la ventana")
     args = parser.parse_args()
+    try:
+        destino = url_solr()
+    except ErrorDestinoSolr as error:
+        parser.error(str(error))
+    if destino != URL_PREDETERMINADA:
+        parser.error("Esta captura de evidencias finales requiere el destino de producción.")
     if sys.platform != "win32":
         parser.error("La captura requiere Windows")
     ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
