@@ -1,0 +1,51 @@
+<form class="barra" [class.barra-grande]="grande()" role="search" novalidate (submit)="buscar($event)">
+  <label class="visually-hidden" [for]="idCampo">Buscar en la documentación</label>
+
+  <div class="input-group" [class.input-group-lg]="grande()">
+    <span class="input-group-text barra-icono" aria-hidden="true"><i class="bi bi-search"></i></span>
+    <input
+      [id]="idCampo"
+      class="form-control"
+      type="search"
+      name="q"
+      [placeholder]="placeholder()"
+      autocomplete="off"
+      spellcheck="false"
+      role="combobox"
+      aria-autocomplete="list"
+      [attr.maxlength]="longitudMaxima"
+      [attr.aria-expanded]="mostrarSugerencias()"
+      [attr.aria-controls]="idLista"
+      [attr.aria-activedescendant]="opcionActiva()"
+      [attr.aria-invalid]="error() ? true : null"
+      [attr.aria-describedby]="error() ? idError : null"
+      [value]="consulta()"
+      (input)="alEscribir($event)"
+      (keydown)="alPresionarTecla($event)"
+      (focus)="abierta.set(true)"
+      (blur)="abierta.set(false)"
+    />
+    <button class="btn btn-acento px-4" type="submit">Buscar</button>
+  </div>
+
+  @if (error()) {
+    <p class="barra-error" [id]="idError" role="alert">{{ error() }}</p>
+  }
+
+  <ul class="sugerencias list-unstyled mb-0" role="listbox" [id]="idLista" [hidden]="!mostrarSugerencias()">
+    @for (sugerencia of sugerenciasVisibles(); track sugerencia.texto; let i = $index) {
+      <li
+        class="sugerencia"
+        role="option"
+        [id]="idLista + '-' + i"
+        [class.activa]="i === indiceActivo()"
+        [attr.aria-selected]="i === indiceActivo()"
+        (mousedown)="$event.preventDefault()"
+        (click)="elegir(sugerencia.texto)"
+      >
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <span>{{ sugerencia.escrito }}<strong>{{ sugerencia.complemento }}</strong></span>
+      </li>
+    }
+  </ul>
+</form>

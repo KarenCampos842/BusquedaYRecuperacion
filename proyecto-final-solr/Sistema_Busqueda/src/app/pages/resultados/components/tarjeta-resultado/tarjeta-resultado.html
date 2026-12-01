@@ -1,0 +1,50 @@
+@let documento = resultado();
+
+<article class="resultado" [class.resultado-pdf]="documento.tipo_fuente === 'pdf'">
+  <div class="resultado-meta">
+    <app-insignia-categoria [categoria]="documento.categoria" />
+    <span class="fuente">
+      <i
+        [class]="documento.tipo_fuente === 'pdf' ? 'bi bi-file-earmark-pdf' : 'bi bi-globe2'"
+        aria-hidden="true"
+      ></i>
+      {{ documento.fuente }}
+    </span>
+    <span class="tipo">{{ etiquetasTipo[documento.tipo_fuente] }}</span>
+  </div>
+
+  <h2 class="resultado-titulo">
+    @if (documento.url) {
+      <a [href]="documento.url" target="_blank" rel="noopener noreferrer">
+        {{ documento.titulo }}
+        <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+        <span class="visually-hidden">(se abre en una pestaña nueva)</span>
+      </a>
+    } @else {
+      {{ documento.titulo }}
+    }
+  </h2>
+
+  @if (documento.url) {
+    <p class="resultado-url text-truncate">{{ documento.url }}</p>
+  } @else {
+    <p class="resultado-url resultado-local text-truncate">Documento importado · {{ documento.id }}</p>
+  }
+
+  @if (documento.snippet) {
+    <p class="resultado-fragmento"><app-texto-resaltado [snippet]="documento.snippet" /></p>
+  } @else {
+    <p class="resultado-fragmento resultado-sin-fragmento">No hay un fragmento disponible para esta coincidencia.</p>
+  }
+
+  <div class="resultado-pie">
+    <div class="relevancia" [title]="'Score de Solr: ' + (documento.score | number: '1.2-2')">
+      <span>Score</span>
+      <span class="relevancia-barra" aria-hidden="true"><span [style.width.%]="proporcion()"></span></span>
+      <span class="cifras">{{ documento.score | number: '1.2-2' }}</span>
+    </div>
+    <button class="btn btn-sm btn-outline-primary" type="button" (click)="verRelacionados.emit(documento)">
+      <i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Ver relacionados
+    </button>
+  </div>
+</article>

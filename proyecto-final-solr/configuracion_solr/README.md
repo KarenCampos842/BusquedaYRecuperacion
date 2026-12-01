@@ -31,12 +31,87 @@ con `DirectSolrSpellChecker`, consulta los términos indexados directamente.
   coinciden con los scripts. `/config/params` devolvió `znodeVersion=-1`,
   por lo que no hay un `params.json` efectivo que exportar.
 
-`SHA256SUMS` enumera los 47 archivos exportados, uno por línea. El directorio
+`SHA256SUMS` enumera los 47 archivos del configset, uno por línea. El directorio
 `conf/` es el único contenido que necesita Solr para arrancar con esta
 configuración. Se excluyen la configuración del servidor, credenciales,
 `core.properties`, datos Lucene, logs y diccionarios generados. El paquete
 reproduce la configuración del core con la imagen indicada y sus valores de
 entorno por defecto.
+
+## Disponibilidad de los diccionarios
+
+El autocompletado efectivo se configura en `conf/configoverlay.json`. Ambos
+diccionarios usan `buildOnStartup=true` para reconstruirse desde el índice
+persistido al arrancar o recargar el core. `buildOnCommit=true` los actualiza
+al abrirse un buscador nuevo tras un commit, incluido el commit con
+`waitSearcher=true` del importador PDF. El trabajo de construcción añade
+tiempo al arranque, la recarga y la publicación del nuevo buscador.
+
+`titulos_es` mantiene su índice Lucene en el `indexPath` relativo
+`suggester_titulos_es`. `terminos_es` guarda su FST en el `storeDir` relativo
+`suggester_terminos_es`. Ambas rutas se resuelven dentro del directorio de
+datos del core. `storeDir` permite cargar una copia guardada y
+`buildOnStartup=true` reconstruye a partir del índice incluso si la copia
+falta o está desactualizada. En Docker, el índice principal y los diccionarios
+sobreviven a la recreación del contenedor si se conserva el volumen dedicado
+montado en `/var/solr` y el directorio efectivo de datos del core está dentro
+del volumen.
+
+## Validar el autocompletado en el laboratorio
+
+La validación sin red se ejecuta desde `proyecto-final-solr/` con
+`py -B -m unittest discover -s analisis_es -v`. Comprueba el overlay, su
+equivalencia con el configurador, los parámetros de ambos diccionarios, el
+handler y el manifiesto.
+
+Para una validación operativa posterior, usa únicamente el core `ri` del
+laboratorio en `http://127.0.0.1:8984/solr`. El procedimiento de abajo incluye
+una actualización de configuración, una recarga y un reinicio del laboratorio.
+
+1. Con `docker inspect`, verifica que el contenedor del laboratorio publica
+   `8983/tcp` en el puerto anfitrión `8984` y que su volumen de
+   `/var/solr` es distinto del principal. Con CoreAdmin `STATUS` en 8984,
+   verifica que el `dataDir` de `ri` queda bajo ese montaje. Registra el
+   recuento total y por `tipo_fuente` (63, con 60 web y 3 PDF según el estado
+   inicial indicado). Guarda una copia del overlay efectivo.
+2. Para un core nuevo, `solr-precreate ri /proyecto-config` toma el configset
+   de un montaje de solo lectura de `configuracion_solr/`. Para el core
+   existente, `solr-precreate` conserva el `conf/` que ya está en su volumen.
+   Desde `proyecto-final-solr/`, aplica solo el componente versionado mediante
+   la Config API del laboratorio y comprueba en `GET /solr/ri/config/overlay`
+   que ambos diccionarios tienen los valores del paquete.
+
+   ```powershell
+   $solrLab = 'http://127.0.0.1:8984/solr'
+   $overlay = Get-Content -Raw -Encoding UTF8 configuracion_solr/conf/configoverlay.json | ConvertFrom-Json
+   $cambio = @{ 'update-searchcomponent' = $overlay.searchComponent.sugerencias_es } | ConvertTo-Json -Depth 20
+   Invoke-RestMethod -Method Post -Uri "$solrLab/ri/config" -ContentType 'application/json' -Body $cambio -MaximumRedirection 0
+   ```
+
+3. Consulta `GET /solr/ri/sugerencias?suggest.q=prom&suggest.count=20` y
+   `GET /solr/ri/sugerencias?suggest.q=css`. Verifica que en
+   `suggest.terminos_es.prom.suggestions` figuren `promedio`, `promesa`,
+   `promesas` y `prompt`, y que `suggest.titulos_es.css.numFound` sea
+   mayor que cero. Usa las mismas dos consultas en todas las etapas, sin
+   parámetros `suggest.build*` ni `suggest.reload*`.
+4. Ejecuta CoreAdmin `RELOAD` con `core=ri` solo en 8984 y repite las
+   consultas cuando el core esté disponible. Reinicia solo el contenedor
+   de laboratorio verificado en el paso 1 sin quitar su volumen. Espera
+   a que `ri` responda en 8984 y repite las consultas. Comprueba los
+   recuentos, las dos rutas de diccionario bajo `dataDir` y los logs del
+   laboratorio para detectar errores de construcción. Si el buscador aún
+   está abriendo, repite las lecturas durante un intervalo acotado.
+5. Para validar la actualización por commit, utiliza una importación de PDF
+   prevista en el laboratorio o una copia desechable del laboratorio en la
+   que esté autorizada la carga. Antes, elige un prefijo distintivo del
+   título y un término nuevo del texto. Comprueba que estén ausentes en
+   `titulos_es` y `terminos_es`, respectivamente. Tras importar y confirmar
+   el documento, verifica que ambos aparecen sin construcción manual ni
+   reinicio. Configura el importador con `RI_SOLR_LAB=1` y
+   `RI_SOLR_URL=http://127.0.0.1:8984/solr`.
+
+[Guía de Suggester de Solr 10.0](https://solr.apache.org/guide/solr/10_0/query-guide/suggester.html)
+· [Solr en Docker](https://solr.apache.org/guide/solr/10_0/deployment-guide/solr-in-docker.html)
 
 ## Validación del 28 de noviembre de 2026
 

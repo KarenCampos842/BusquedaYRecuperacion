@@ -1,0 +1,64 @@
+.estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--color-borde);
+  border-radius: 999px;
+  background: var(--color-fondo);
+  color: var(--color-tinta);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color var(--transicion), background-color var(--transicion);
+}
+
+button.estado:hover:not(:disabled) {
+  border-color: var(--color-ambar);
+  background: #fff8ea;
+}
+
+button.estado:disabled {
+  opacity: 1;
+}
+
+.estado-punto {
+  position: relative;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #9aa3b5;
+}
+
+.estado-punto::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: pulso 2s ease-out infinite;
+}
+
+.estado-api .estado-punto {
+  background: #22b45a;
+}
+
+.estado-demo .estado-punto {
+  background: var(--color-ambar);
+}
+
+.estado-verificando .estado-punto::after {
+  animation-duration: 1s;
+}
+
+@keyframes pulso {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  to {
+    opacity: 0;
+    transform: scale(2.8);
+  }
+}

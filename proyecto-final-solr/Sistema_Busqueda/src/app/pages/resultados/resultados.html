@@ -1,0 +1,214 @@
+@let estadoActual = estado();
+@let parametrosActuales = parametros();
+
+<div class="container-xl py-4">
+  @if (conexion.modo() === 'demo') {
+    <div class="aviso-demo" role="status">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <p class="mb-0">
+        <strong>Modo demostración.</strong> Los resultados provienen de un corpus de ejemplo. En cuanto el backend
+        esté disponible, la búsqueda se conectará automáticamente a Apache Solr.
+      </p>
+    </div>
+  }
+
+  @if (correccion(); as sugerida) {
+    <p class="correccion panel">
+      <i class="bi bi-spellcheck" aria-hidden="true"></i>
+      <span>
+        ¿Quisiste decir
+        <a routerLink="/buscar" [queryParams]="{ q: sugerida }">«{{ sugerida }}»</a>?
+        <span class="text-secondary">Se muestran los resultados de «{{ consulta() }}».</span>
+      </span>
+    </p>
+  }
+
+  <div class="row g-4">
+    <aside class="col-lg-3" aria-label="Filtros de búsqueda">
+      <button
+        class="btn btn-outline-primary w-100 mb-3 d-lg-none"
+        type="button"
+        aria-controls="panel-facetas"
+        [attr.aria-expanded]="filtrosVisibles()"
+        (click)="filtrosVisibles.set(!filtrosVisibles())"
+      >
+        <i class="bi bi-funnel me-2" aria-hidden="true"></i>
+        {{ filtrosVisibles() ? 'Ocultar filtros' : 'Mostrar filtros' }}
+      </button>
+
+      <app-panel-facetas
+        id="panel-facetas"
+        class="panel d-lg-block"
+        [class.d-none]="!filtrosVisibles()"
+        [facetas]="respuesta()?.facets ?? null"
+        [categorias]="parametrosActuales.categoria"
+        [tipoFuente]="parametrosActuales.tipo_fuente"
+        [deshabilitado]="estadoActual.fase !== 'listo'"
+        (alternarCategoria)="alternarCategoria($event)"
+        (cambiarTipoFuente)="cambiarTipoFuente($event)"
+        (limpiar)="limpiarFiltros()"
+      />
+    </aside>
+
+    <section class="col-lg-9 col-xl-6" aria-labelledby="titulo-resultados">
+      <div class="panel" [attr.aria-busy]="estadoActual.fase === 'cargando'">
+        <div class="barra-resultados">
+          <h1 id="titulo-resultados" class="resumen cifras">
+            @switch (estadoActual.fase) {
+              @case ('listo') {
+                @if (rango(); as r) {
+                  {{ r.desde }}–{{ r.hasta }} de {{ respuesta()?.total }}
+                  {{ respuesta()?.total === 1 ? 'resultado' : 'resultados' }}
+                } @else {
+                  0 resultados
+                }
+                para <strong>{{ consulta() }}</strong>
+              }
+              @case ('cargando') {
+                Buscando <strong>{{ consulta() }}</strong>…
+              }
+              @case ('error') {
+                No se pudo completar la búsqueda
+              }
+              @default {
+                Escribe una consulta para comenzar
+              }
+            }
+          </h1>
+        </div>
+
+        @if (hayFiltros()) {
+          <div class="filtros-activos">
+            @for (categoria of parametrosActuales.categoria; track categoria) {
+              <button class="filtro-activo" type="button" (click)="alternarCategoria(categoria)">
+                {{ categoria }}
+                <i class="bi bi-x" aria-hidden="true"></i>
+                <span class="visually-hidden">Quitar filtro</span>
+              </button>
+            }
+            @if (parametrosActuales.tipo_fuente; as tipo) {
+              <button class="filtro-activo" type="button" (click)="cambiarTipoFuente(null)">
+                {{ etiquetasTipo[tipo] }}
+                <i class="bi bi-x" aria-hidden="true"></i>
+                <span class="visually-hidden">Quitar filtro</span>
+              </button>
+            }
+            <button class="btn btn-link btn-sm p-0" type="button" (click)="limpiarFiltros()">Limpiar filtros</button>
+          </div>
+        }
+
+        @switch (estadoActual.fase) {
+          @case ('cargando') {
+            <ul class="list-unstyled mb-0" aria-label="Cargando resultados">
+              @for (indice of [1, 2, 3, 4]; track indice) {
+                <li class="esqueleto">
+                  <span class="esqueleto-linea" style="width: 30%"></span>
+                  <span class="esqueleto-linea esqueleto-titulo" style="width: 72%"></span>
+                  <span class="esqueleto-linea" style="width: 95%"></span>
+                  <span class="esqueleto-linea" style="width: 80%"></span>
+                </li>
+              }
+            </ul>
+          }
+          @case ('error') {
+            <div class="estado-vacio" role="alert">
+              <i class="bi bi-exclamation-triangle estado-icono-error" aria-hidden="true"></i>
+              <h2>{{ estadoActual.error }}</h2>
+              <p>Revisa la consulta o vuelve a intentarlo en unos segundos.</p>
+              <button class="btn btn-primary" type="button" (click)="reintentar()">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reintentar
+              </button>
+            </div>
+          }
+          @case ('inicial') {
+            <div class="estado-vacio">
+              <i class="bi bi-search" aria-hidden="true"></i>
+              <h2>¿Qué quieres encontrar?</h2>
+              <p>Escribe un término en el buscador o arma una consulta con la búsqueda avanzada.</p>
+            </div>
+          }
+          @default {
+            @for (resultado of respuesta()?.results ?? []; track resultado.id; let indice = $index) {
+              <app-tarjeta-resultado
+                [style.--indice]="indice"
+                [resultado]="resultado"
+                [scoreMaximo]="scoreMaximo()"
+                (verRelacionados)="documentoRelacionado.set($event)"
+              />
+            } @empty {
+              <div class="estado-vacio">
+                <i class="bi bi-signpost-split" aria-hidden="true"></i>
+                <h2>No encontramos documentos para «{{ consulta() }}»</h2>
+                <p>
+                  Prueba con menos términos, revisa la ortografía, quita algún filtro o usa <code>OR</code> para
+                  ampliar la búsqueda.
+                </p>
+                @if (hayFiltros()) {
+                  <button class="btn btn-primary" type="button" (click)="limpiarFiltros()">
+                    Quitar todos los filtros
+                  </button>
+                }
+              </div>
+            }
+
+            @if (totalPaginas() > 1) {
+              <nav class="mt-4" aria-label="Paginación de resultados">
+                <ul class="pagination flex-wrap mb-0">
+                  <li class="page-item" [class.disabled]="respuesta()?.page === 1">
+                    <button
+                      class="page-link"
+                      type="button"
+                      [disabled]="respuesta()?.page === 1"
+                      (click)="irAPagina((respuesta()?.page ?? 1) - 1)"
+                    >
+                      Anterior
+                    </button>
+                  </li>
+                  @for (pagina of paginas(); track pagina) {
+                    <li class="page-item" [class.active]="pagina === respuesta()?.page">
+                      <button
+                        class="page-link cifras"
+                        type="button"
+                        [attr.aria-current]="pagina === respuesta()?.page ? 'page' : null"
+                        (click)="irAPagina(pagina)"
+                      >
+                        {{ pagina }}
+                      </button>
+                    </li>
+                  }
+                  <li class="page-item" [class.disabled]="respuesta()?.page === totalPaginas()">
+                    <button
+                      class="page-link"
+                      type="button"
+                      [disabled]="respuesta()?.page === totalPaginas()"
+                      (click)="irAPagina((respuesta()?.page ?? 1) + 1)"
+                    >
+                      Siguiente
+                    </button>
+                  </li>
+                </ul>
+                <p class="small text-secondary mt-2 mb-0 cifras">
+                  Página {{ respuesta()?.page }} de {{ totalPaginas() }}
+                </p>
+              </nav>
+            }
+          }
+        }
+      </div>
+    </section>
+
+    <aside class="col-xl-3 d-flex flex-column gap-4" aria-label="Herramientas de búsqueda">
+      <section class="panel" aria-labelledby="titulo-avanzada">
+        <h2 id="titulo-avanzada" class="titulo-lateral">Búsqueda avanzada</h2>
+        <app-constructor-booleano />
+      </section>
+
+      <section class="panel" aria-labelledby="titulo-sintaxis">
+        <h2 id="titulo-sintaxis" class="titulo-lateral">Sintaxis de búsqueda</h2>
+        <app-ayuda-sintaxis />
+      </section>
+    </aside>
+  </div>
+</div>
+
+<app-panel-relacionados [documento]="documentoRelacionado()" (cerrado)="documentoRelacionado.set(null)" />

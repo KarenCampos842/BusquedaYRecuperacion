@@ -1,0 +1,146 @@
+<div class="container-xl py-4 py-lg-5">
+  <div class="row g-4">
+    <section class="col-lg-7" aria-labelledby="titulo-importar">
+      <div class="panel panel-importar">
+        <h1 id="titulo-importar" class="importar-titulo">Importar un documento PDF</h1>
+        <p class="text-secondary">
+          El texto del archivo se extrae, se analiza en español y se indexa en Apache Solr. Después podrás encontrarlo
+          desde el buscador junto con los artículos de MDN.
+        </p>
+
+        @if (importacion(); as resultado) {
+          @let documento = resultado.document;
+          <div class="exito" role="status">
+            <i class="bi bi-check-circle-fill" aria-hidden="true"></i>
+            <div>
+              <h2 class="exito-titulo">
+                @if (resultado.created === true) {
+                  Documento indexado correctamente
+                } @else if (resultado.created === false) {
+                  Este documento ya estaba indexado. No se creó ningún duplicado
+                } @else {
+                  Documento disponible en el índice
+                }
+              </h2>
+              <dl class="exito-datos">
+                <dt>Título</dt>
+                <dd>{{ documento.titulo }}</dd>
+                <dt>Categoría</dt>
+                <dd><app-insignia-categoria [categoria]="documento.categoria" /></dd>
+                <dt>Identificador</dt>
+                <dd class="text-break">{{ documento.id }}</dd>
+              </dl>
+              <div class="d-flex flex-wrap gap-2">
+                <button class="btn btn-primary" type="button" (click)="buscarIndexado(documento)">
+                  <i class="bi bi-search me-1" aria-hidden="true"></i>Buscar este documento
+                </button>
+                <button class="btn btn-outline-primary" type="button" (click)="reiniciar()">Importar otro PDF</button>
+              </div>
+            </div>
+          </div>
+        }
+
+        <form [hidden]="importacion()" novalidate (submit)="enviar($event)">
+          <label
+            class="zona-carga"
+            for="archivo-pdf"
+            [class.zona-activa]="arrastrando()"
+            [class.zona-con-archivo]="archivo()"
+            (dragover)="alArrastrar($event, true)"
+            (dragleave)="alArrastrar($event, false)"
+            (drop)="alSoltar($event)"
+          >
+            @if (archivo(); as seleccionado) {
+              <i class="bi bi-file-earmark-pdf" aria-hidden="true"></i>
+              <span class="fw-semibold text-break">{{ seleccionado.name }}</span>
+              <span class="small text-secondary cifras">{{ tamanoEnMb(seleccionado.size) | number: '1.1-2' }} MB · haz clic para cambiarlo</span>
+            } @else {
+              <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+              <span class="fw-semibold">Arrastra un PDF aquí o haz clic para seleccionarlo</span>
+              <span class="small text-secondary">Solo archivos .pdf de hasta {{ tamanoMaximoMb }} MB</span>
+            }
+            <input
+              #campoArchivo
+              id="archivo-pdf"
+              class="visually-hidden"
+              type="file"
+              accept=".pdf,application/pdf"
+              [disabled]="enviando()"
+              (change)="alSeleccionar($event)"
+            />
+          </label>
+
+          <div class="row g-3 mt-1">
+            <div class="col-md-7">
+              <label class="form-label" for="titulo-pdf">Título <span class="text-secondary">(opcional)</span></label>
+              <input
+                id="titulo-pdf"
+                class="form-control"
+                type="text"
+                maxlength="200"
+                placeholder="Si lo dejas vacío se usa el nombre del archivo"
+                [value]="titulo()"
+                [disabled]="enviando()"
+                (input)="alCambiarTitulo($event)"
+              />
+            </div>
+            <div class="col-md-5">
+              <label class="form-label" for="categoria-pdf">Categoría</label>
+              <select
+                id="categoria-pdf"
+                class="form-select"
+                [disabled]="enviando()"
+                (change)="alCambiarCategoria($event)"
+              >
+                @for (opcion of categorias; track opcion) {
+                  <option [value]="opcion" [selected]="opcion === categoria()">{{ opcion }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          @if (error()) {
+            <p class="error-formulario" role="alert">
+              <i class="bi bi-exclamation-circle me-1" aria-hidden="true"></i>{{ error() }}
+            </p>
+          }
+
+          <button class="btn btn-primary btn-lg mt-4" type="submit" [disabled]="enviando() || !archivo()">
+            @if (enviando()) {
+              <span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Indexando…
+            } @else {
+              <i class="bi bi-upload me-2" aria-hidden="true"></i>Importar e indexar
+            }
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <aside class="col-lg-5">
+      <section class="panel aparecer" style="--retraso: 120ms" aria-labelledby="titulo-requisitos-pdf">
+        <h2 id="titulo-requisitos-pdf" class="titulo-seccion">Requisitos del archivo</h2>
+        <ul class="requisitos list-unstyled mb-0">
+          <li>
+            <i class="bi bi-filetype-pdf" aria-hidden="true"></i>
+            <div><strong>Formato PDF</strong><span>Solo se aceptan archivos con extensión .pdf.</span></div>
+          </li>
+          <li>
+            <i class="bi bi-hdd" aria-hidden="true"></i>
+            <div><strong>Hasta {{ tamanoMaximoMb }} MB</strong><span>Los archivos más grandes se rechazan antes de enviarse.</span></div>
+          </li>
+          <li>
+            <i class="bi bi-cursor-text" aria-hidden="true"></i>
+            <div><strong>Texto seleccionable</strong><span>Los PDF escaneados como imagen no tienen texto que buscar.</span></div>
+          </li>
+          <li>
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            <div><strong>Sin duplicados</strong><span>Volver a importar el mismo PDF con los mismos datos conserva el registro existente.</span></div>
+          </li>
+        </ul>
+        @if (conexion.modo() === 'demo') {
+          <p class="nota-demo">En modo demostración solo se indexan el título y los metadatos del archivo.</p>
+        }
+      </section>
+    </aside>
+  </div>
+</div>

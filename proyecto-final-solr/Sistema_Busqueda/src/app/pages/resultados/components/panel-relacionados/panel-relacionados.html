@@ -1,0 +1,67 @@
+<dialog #dialogo class="relacionados" aria-labelledby="titulo-relacionados" (close)="cerrado.emit()" (click)="alHacerClic($event)">
+  @if (documento(); as origen) {
+    <div class="relacionados-contenido">
+      <header class="relacionados-encabezado">
+        <div>
+          <p class="relacionados-contexto">Documentos relacionados con</p>
+          <h2 id="titulo-relacionados" class="relacionados-titulo">{{ origen.titulo }}</h2>
+        </div>
+        <button class="btn-close" type="button" aria-label="Cerrar panel" (click)="cerrar()"></button>
+      </header>
+
+      <div class="relacionados-cuerpo" aria-live="polite">
+        @if (estado().cargando) {
+          <ul class="list-unstyled mb-0" aria-label="Cargando documentos relacionados">
+            @for (indice of [1, 2, 3]; track indice) {
+              <li class="relacionado">
+                <span class="esqueleto-linea" style="width: 30%"></span>
+                <span class="esqueleto-linea" style="width: 90%"></span>
+                <span class="esqueleto-linea" style="width: 45%"></span>
+              </li>
+            }
+          </ul>
+        } @else if (estado().error) {
+          <div class="aviso aviso-error" role="alert">
+            <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+            <p class="mb-0">{{ estado().error }}</p>
+          </div>
+        } @else if (vacio()) {
+          <div class="aviso">
+            <i class="bi bi-diagram-3" aria-hidden="true"></i>
+            <p class="mb-0">No se encontraron documentos suficientemente parecidos a este.</p>
+          </div>
+        } @else {
+          <ul class="list-unstyled mb-0">
+            @for (relacionado of estado().documentos; track relacionado.id; let indice = $index) {
+              <li class="relacionado relacionado-entrada" [style.--indice]="indice">
+                <div class="relacionado-meta">
+                  <app-insignia-categoria [categoria]="relacionado.categoria" />
+                  <span>
+                    <i
+                      [class]="relacionado.tipo_fuente === 'pdf' ? 'bi bi-file-earmark-pdf me-1' : 'bi bi-globe2 me-1'"
+                      aria-hidden="true"
+                    ></i>
+                    {{ relacionado.fuente }}
+                  </span>
+                </div>
+                @if (relacionado.url) {
+                  <a class="relacionado-titulo" [href]="relacionado.url" target="_blank" rel="noopener noreferrer">
+                    {{ relacionado.titulo }}
+                    <span class="visually-hidden">(se abre en una pestaña nueva)</span>
+                  </a>
+                } @else {
+                  <span class="relacionado-titulo">{{ relacionado.titulo }}</span>
+                }
+                <span class="relacionado-score cifras">Similitud {{ relacionado.score | number: '1.2-2' }}</span>
+              </li>
+            }
+          </ul>
+        }
+      </div>
+
+      <footer class="relacionados-pie">
+        <p class="mb-0">Recomendaciones calculadas con MoreLikeThis de Apache Solr.</p>
+      </footer>
+    </div>
+  }
+</dialog>

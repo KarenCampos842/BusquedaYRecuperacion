@@ -36,6 +36,13 @@ flowchart LR
 
 La importación HTTP de PDF requiere `RI_SOLR_LAB=1`, `SOLR_CORE=ri` y que `SOLR_BASE_URL` y `RI_SOLR_URL` coincidan en uno de estos destinos: `http://127.0.0.1:8984/solr` o `http://localhost:8984/solr`. El destino predeterminado `http://localhost:8983/solr` se rechaza con `503 SOLR_UNAVAILABLE` en ambas rutas de importación HTTP. `RI_SOLR_URL` y `RI_SOLR_LAB` se leen del entorno del proceso. La importación requiere el esquema del proyecto, los 60 documentos MDN aprobados y el registro de actualizaciones de Solr. El importador compartido usa un timeout de 20 segundos por petición a Solr.
 
+Ambas rutas, `POST /api/v1/documents/pdf` y `POST /api/v1/documents/upload-pdf`,
+mantienen HTTP 201 y los campos `status: "indexed"` y `document` en respuestas
+exitosas. El campo booleano `created` indica si la solicitud creó un registro.
+Es `false` si el PDF idéntico ya existía, incluso si la solicitud tuvo que
+confirmar un alta pendiente. Un conflicto sigue devolviendo HTTP 409 con
+`PDF_ID_CONFLICT`.
+
 ### En Windows (PowerShell)
 ```powershell
 cd proyecto-final-solr\backend

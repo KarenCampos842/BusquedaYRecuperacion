@@ -185,14 +185,13 @@ foreach ($m in $muestras) {
 }
 ```
 
-## 3. Construir diccionarios y comprobar
+## 3. Comprobar diccionarios
 
-Con los 62 documentos confirmados, consulta el Suggester y registra su
-respuesta antes y después de la construcción manual. El overlay define
-`buildOnCommit=true`, por lo que los diccionarios pueden estar disponibles
-antes de construirlos manualmente. La construcción tiene efectos de escritura
-aunque la petición sea GET. `DirectSolrSpellChecker` lee
-`contenido_ortografia` del índice y no requiere diccionario separado.
+Con los 62 documentos confirmados, consulta los dos diccionarios tras el commit
+de la importación. El overlay habilita su construcción al arrancar y al abrir
+un buscador nuevo tras un commit. `DirectSolrSpellChecker` lee
+`contenido_ortografia` del índice. Para comprobar también el reinicio y la
+recarga, sigue la [validación del autocompletado](../configuracion_solr/README.md#validar-el-autocompletado-en-el-laboratorio).
 
 ```powershell
 & $py -X utf8 -m pdf_importacion.verificar_integracion --salida (Join-Path $evidencia 'corpus')
@@ -200,9 +199,6 @@ if ($LASTEXITCODE -ne 0) { throw 'Falló la verificación de los 62 documentos, 
 & $py -X utf8 analisis_es/validar_espanol_final.py --core ri
 if ($LASTEXITCODE -ne 0) { throw 'Falló la validación lingüística' }
 
-# Escritura únicamente en 8984. Consultar-Lab valida ambos ajustes del destino.
-$null = Guardar-Lab 'ri/sugerencias?suggest.q=prom' 'terminos-prom-antes.json'
-$null = Guardar-Lab 'ri/sugerencias?suggest.buildAll=true' 'construccion.json'
 $css = Guardar-Lab 'ri/sugerencias?suggest.q=css' 'titulos-css.json'
 $prom = Guardar-Lab 'ri/sugerencias?suggest.q=prom' 'terminos-prom.json'
 $spell = Guardar-Lab 'ri/ortografia?q=func%C3%ADon&spellcheck.q=func%C3%ADon' 'spellcheck.json'
@@ -244,7 +240,7 @@ if ($prodAntes -ne 62 -or $prodDespues -ne 62 -or $labDespues -ne 62 -or
   Revisa también los IDs que registra `validar_espanol_final.py`.
 - P05: `titulos_es` debe responder a `css`, `terminos_es` a `prom`, y
   SpellCheck debe sugerir «función». Si el diccionario de términos está
-  vacío tras generarlo, revisa el resultado de la construcción, los logs
+  vacío, revisa los logs
   del laboratorio y los términos de `contenido_vocabulario` antes de dar
   P05 por verificado. Conserva el contenedor y las evidencias. Para salir del
   modo laboratorio, cierra esta sesión de PowerShell.

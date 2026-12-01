@@ -1,0 +1,99 @@
+@if (conexion.modo() === 'demo') {
+  <div class="herramientas">
+    @if (abierto()) {
+      <section class="herramientas-panel" aria-labelledby="titulo-herramientas" role="dialog">
+        <header class="herramientas-encabezado">
+          <div>
+            <h2 id="titulo-herramientas" class="herramientas-titulo">Herramientas de demostración</h2>
+            <p class="herramientas-nota">Simulan respuestas del backend para revisar los estados de la interfaz.</p>
+          </div>
+          <button class="btn-close" type="button" aria-label="Cerrar herramientas" (click)="abierto.set(false)"></button>
+        </header>
+
+        <fieldset class="herramientas-grupo">
+          <legend>Respuesta del servidor</legend>
+          <div class="escenarios">
+            @for (escenario of escenarios; track escenario.valor) {
+              <label class="escenario" [class.activo]="ajustes.escenario() === escenario.valor">
+                <input
+                  class="visually-hidden"
+                  type="radio"
+                  name="escenario-demo"
+                  [checked]="ajustes.escenario() === escenario.valor"
+                  (change)="elegirEscenario(escenario.valor)"
+                />
+                <i [class]="'bi ' + escenario.icono" aria-hidden="true"></i>
+                <span class="escenario-texto">
+                  <strong>{{ escenario.etiqueta }}</strong>
+                  <span>{{ escenario.descripcion }}</span>
+                </span>
+              </label>
+            }
+          </div>
+        </fieldset>
+
+        <div class="herramientas-grupo">
+          <label class="form-label d-flex justify-content-between" for="latencia-demo">
+            <span>Tiempo de respuesta</span>
+            <span class="cifras text-secondary">{{ ajustes.latenciaMs() }} ms</span>
+          </label>
+          <input
+            id="latencia-demo"
+            class="form-range"
+            type="range"
+            min="0"
+            max="4000"
+            step="100"
+            [value]="ajustes.latenciaMs()"
+            (input)="cambiarLatencia($event)"
+          />
+        </div>
+
+        <div class="herramientas-grupo">
+          <div class="form-check form-switch">
+            <input
+              id="forzar-correccion"
+              class="form-check-input"
+              type="checkbox"
+              role="switch"
+              [checked]="ajustes.forzarCorreccion()"
+              (change)="cambiarInterruptor('forzarCorreccion', $event)"
+            />
+            <label class="form-check-label" for="forzar-correccion">Mostrar siempre «¿Quisiste decir…?»</label>
+          </div>
+          <div class="form-check form-switch">
+            <input
+              id="sin-fragmentos"
+              class="form-check-input"
+              type="checkbox"
+              role="switch"
+              [checked]="ajustes.sinFragmentos()"
+              (change)="cambiarInterruptor('sinFragmentos', $event)"
+            />
+            <label class="form-check-label" for="sin-fragmentos">Resultados sin fragmento</label>
+          </div>
+        </div>
+
+        <button
+          class="btn btn-outline-primary btn-sm w-100"
+          type="button"
+          [disabled]="!ajustes.modificado()"
+          (click)="ajustes.restablecer()"
+        >
+          <i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Restablecer
+        </button>
+      </section>
+    }
+
+    <button
+      class="herramientas-boton"
+      type="button"
+      [class.modificado]="ajustes.modificado()"
+      [attr.aria-expanded]="abierto()"
+      (click)="abierto.set(!abierto())"
+    >
+      <i class="bi bi-sliders2" aria-hidden="true"></i>
+      <span>Herramientas demo</span>
+    </button>
+  </div>
+}

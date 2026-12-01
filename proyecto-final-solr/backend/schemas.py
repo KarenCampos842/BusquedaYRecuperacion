@@ -101,7 +101,7 @@ class RelatedResponse(BaseModel):
 
 # --- Bloque de importacion PDF: respuesta al subir e indexar un archivo ---
 
-# Define los datos del documento PDF recien indexado en Solr
+# Define los datos del documento PDF disponible en Solr
 class PdfUploadDocument(BaseModel):
     id: str
     titulo: str
@@ -113,4 +113,5 @@ class PdfUploadDocument(BaseModel):
 # Define la respuesta de exito (201) al subir un PDF
 class PdfUploadResponse(BaseModel):
     status: str = "indexed"
+    created: bool
     document: PdfUploadDocument

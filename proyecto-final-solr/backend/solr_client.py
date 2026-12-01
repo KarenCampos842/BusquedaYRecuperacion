@@ -311,8 +311,8 @@ class SolrClient:
 
         return RelatedResponse(source_id=doc_id, related=related_items)
 
-    async def index_document(self, doc: dict[str, Any]) -> None:
-        """Importa un PDF mediante el flujo protegido compartido con la consola."""
+    async def index_document(self, doc: dict[str, Any]) -> bool:
+        """Importa un PDF y devuelve si la operación creó un registro nuevo."""
         try:
             if not es_laboratorio():
                 raise ErrorDestinoSolr("La importación HTTP de PDF requiere RI_SOLR_LAB=1.")
@@ -320,9 +320,10 @@ class SolrClient:
                 raise ErrorDestinoSolr(
                     "La importación HTTP de PDF requiere el core ri y una URL local de laboratorio en el puerto 8984."
                 )
-            await run_in_threadpool(
+            resultado = await run_in_threadpool(
                 importar_documento_pdf, doc, aplicar=True, confirmar=CONFIRMACION, base_esperada=self.base_url,
             )
+            return resultado["creado"]
         except ConflictoPDF:
             raise
         except (ErrorDestinoSolr, ErrorIndicePDF) as exc:

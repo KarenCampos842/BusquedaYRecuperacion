@@ -1,7 +1,7 @@
 # P00-04 · Contrato de API FastAPI – Angular (v1.0)
 
 **Revisión:** Mauricio y Joseph
-**URL base:** `/api/v1` (en local: `http://localhost:8000/api/v1`)  
+**URL base:** `/api/v1` (en local: `http://localhost:8000/api/v1`)
 **Formato:** Todo se envía y recibe en `JSON`, excepto la subida de PDF que envía un archivo (`multipart/form-data`).
 
 ---
