@@ -1,14 +1,17 @@
 """P02-11: simulaciones sin red; integración completa optativa de solo lectura."""
 
 from copy import deepcopy
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 import indexar_corpus_mdn as modulo
+from solr_cliente import enviar
 from test_p01_05 import estado_base, estado_p05
 
 
@@ -156,6 +159,35 @@ class IndexadorTests(unittest.TestCase):
             with self.assertRaisesRegex(modulo.IndexacionError, "core vacío"):
                 self.cargar()
             self.assertEqual(len(self.solr.escrituras), numero_escrituras)
+
+    def test_laboratorios_nuevos_reciben_los_mismos_60_documentos(self):
+        lotes = []
+        for puerto in (8985, 19083):
+            base = f"http://127.0.0.1:{puerto}/solr"
+            self.solr = SolrSimulado()
+            operaciones = []
+
+            def abrir(peticion, *, timeout):
+                url = urlsplit(peticion.full_url)
+                self.assertEqual((url.scheme, url.hostname, url.port, url.path),
+                                 ("http", "127.0.0.1", puerto, "/solr/ri/update"))
+                self.assertEqual(peticion.get_method(), "POST")
+                cuerpo = json.loads(peticion.data)
+                operaciones.append(cuerpo)
+                respuesta = self.solr.enviar("ri", "update", cuerpo)
+                return BytesIO(json.dumps(respuesta).encode("utf-8"))
+
+            with self.subTest(puerto=puerto), patch.dict(os.environ, {"RI_SOLR_URL": base, "RI_SOLR_LAB": "1"}), \
+                 patch.object(modulo, "consultar", self.solr.consultar), \
+                 patch.object(modulo, "enviar", enviar), patch("solr_cliente.abrir_solr", side_effect=abrir):
+                self.assertEqual(self.ejecutar()["estado"], "prueba_lista")
+                self.assertEqual(operaciones, [])
+                self.assertEqual(self.cargar()["estado"], "carga_verificada")
+                with self.assertRaisesRegex(modulo.IndexacionError, "core vacío"):
+                    self.cargar()
+            self.assertEqual(operaciones, [self.documentos, {"commit": {"waitSearcher": True}}])
+            lotes.append(operaciones[0])
+        self.assertEqual(lotes[0], lotes[1])
 
     def test_laboratorio_revalida_core_vacio_justo_antes_de_escribir(self):
         vacio = {"response": {"numFound": 0, "docs": []}}

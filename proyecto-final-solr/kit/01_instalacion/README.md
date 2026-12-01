@@ -1,4 +1,7 @@
 # Instalación
+
+Para montar el proyecto final en un contenedor y volumen nuevos, usa la [guía de instalación en Windows](../../docs/instalacion_windows.md).
+
 Arranque: `docker compose up -d`
 
 Solr Admin: `http://localhost:8983/`
