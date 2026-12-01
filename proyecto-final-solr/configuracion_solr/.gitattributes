@@ -1,0 +1,7 @@
+# El manifiesto verifica los bytes originales exportados por Solr.
+conf/** -text
+SHA256SUMS text eol=lf
+conf/lang/contractions_it.txt whitespace=-blank-at-eol
+conf/lang/stoptags_ja.txt whitespace=-blank-at-eol
+conf/lang/*.txt whitespace=-blank-at-eol,-blank-at-eof
+conf/** whitespace=-blank-at-eol,-blank-at-eof

@@ -1,0 +1,72 @@
+﻿{
+    "responseHeader":  {
+                           "status":  0,
+                           "QTime":  18
+                       },
+    "suggest":  {
+                    "terminos_es":  {
+                                        "css":  {
+                                                    "numFound":  5,
+                                                    "suggestions":  [
+                                                                        {
+                                                                            "term":  "css",
+                                                                            "weight":  27,
+                                                                            "payload":  ""
+                                                                        },
+                                                                        {
+                                                                            "term":  "cssom",
+                                                                            "weight":  3,
+                                                                            "payload":  ""
+                                                                        },
+                                                                        {
+                                                                            "term":  "cssmediarule",
+                                                                            "weight":  1,
+                                                                            "payload":  ""
+                                                                        },
+                                                                        {
+                                                                            "term":  "cssrules",
+                                                                            "weight":  1,
+                                                                            "payload":  ""
+                                                                        },
+                                                                        {
+                                                                            "term":  "cssstyledeclaration",
+                                                                            "weight":  1,
+                                                                            "payload":  ""
+                                                                        }
+                                                                    ]
+                                                }
+                                    },
+                    "titulos_es":  {
+                                       "css":  {
+                                                   "numFound":  5,
+                                                   "suggestions":  [
+                                                                       {
+                                                                           "term":  "CSS",
+                                                                           "weight":  0,
+                                                                           "payload":  ""
+                                                                       },
+                                                                       {
+                                                                           "term":  "Introducción al modelo de caja básico de CSS",
+                                                                           "weight":  0,
+                                                                           "payload":  ""
+                                                                       },
+                                                                       {
+                                                                           "term":  "Procesamiento del valor de las propiedades CSS",
+                                                                           "weight":  0,
+                                                                           "payload":  ""
+                                                                       },
+                                                                       {
+                                                                           "term":  "Referencia CSS",
+                                                                           "weight":  0,
+                                                                           "payload":  ""
+                                                                       },
+                                                                       {
+                                                                           "term":  "Diseño responsivo con CSS Grid y Flexbox",
+                                                                           "weight":  0,
+                                                                           "payload":  ""
+                                                                       }
+                                                                   ]
+                                               }
+                                   }
+                }
+}

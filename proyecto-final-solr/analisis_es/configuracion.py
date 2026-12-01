@@ -1,8 +1,11 @@
 """Constantes compartidas por los scripts de análisis del español."""
 
 from pathlib import Path
+import sys
 
-URL_SOLR = "http://localhost:8983/solr"
+# Los scripts de análisis también se ejecutan directamente por ruta.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from analisis_es.destino_solr import url_solr
 TIEMPO_ESPERA_SEGUNDOS = 30
 
 # Core oficial (esquema de Joseph) y core aislado para experimentos de Karen.

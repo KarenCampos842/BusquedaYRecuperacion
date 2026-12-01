@@ -1,0 +1,43 @@
+﻿{
+    "responseHeader":  {
+                           "status":  0,
+                           "QTime":  5
+                       },
+    "suggest":  {
+                    "terminos_es":  {
+                                        "prom":  {
+                                                     "numFound":  4,
+                                                     "suggestions":  [
+                                                                         {
+                                                                             "term":  "promedio",
+                                                                             "weight":  1,
+                                                                             "payload":  ""
+                                                                         },
+                                                                         {
+                                                                             "term":  "promesa",
+                                                                             "weight":  1,
+                                                                             "payload":  ""
+                                                                         },
+                                                                         {
+                                                                             "term":  "promesas",
+                                                                             "weight":  1,
+                                                                             "payload":  ""
+                                                                         },
+                                                                         {
+                                                                             "term":  "prompt",
+                                                                             "weight":  1,
+                                                                             "payload":  ""
+                                                                         }
+                                                                     ]
+                                                 }
+                                    },
+                    "titulos_es":  {
+                                       "prom":  {
+                                                    "numFound":  0,
+                                                    "suggestions":  [
+
+                                                                    ]
+                                                }
+                                   }
+                }
+}

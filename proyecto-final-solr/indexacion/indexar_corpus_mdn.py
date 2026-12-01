@@ -15,6 +15,7 @@ from configurar_esquema import (CORE, PROYECTO, CAMPOS_AUXILIARES_P05, COPIAS_P0
 from indexar_piloto import (CORPUS, cargar_corpus, seleccionar, consultar, exigir,
                             transformar_corpus)
 from transformar_corpus_mdn import OBLIGATORIOS, OPCIONALES, CUOTAS, fecha_solr
+from analisis_es.destino_solr import es_laboratorio, proteger_peticion, url_solr
 
 CONFIRMACION = "INDEXAR 60 DOCUMENTOS EN ri"
 
@@ -85,6 +86,12 @@ def comprobar_estado(documentos, respuesta):
         exigir(all(all(por_id[d["id"]].get(k) == d[k] for k in OBLIGATORIOS) for d in piloto),
                "El piloto existente difiere del corpus aprobado")
     return set(ids)
+
+
+def exigir_core_vacio_en_laboratorio(respuesta):
+    if es_laboratorio():
+        exigir(respuesta["response"]["numFound"] == 0,
+               "La carga de 60 MDN en laboratorio requiere un core vacío.")
 
 
 def verificar(documentos):
@@ -162,6 +169,8 @@ def ejecutar(corpus=CORPUS, aplicar=False, confirmacion=None, salida=None):
     try:
         exigir(not aplicar or confirmacion == CONFIRMACION, "Falta confirmación explícita para modificar ri")
         documentos, validacion = cargar_completo(corpus)
+        if aplicar:
+            proteger_peticion("POST", f"{url_solr()}/{CORE}/update", documentos)
         reporte["validacion"] = validacion
         reporte["corpus"] = str(Path(corpus).resolve())
         reporte["plan"] = [{**{k: d[k] for k in ("id", "titulo", "categoria")},
@@ -179,6 +188,7 @@ def ejecutar(corpus=CORPUS, aplicar=False, confirmacion=None, salida=None):
             reporte["analisis_espanol"] = comprobar_analizador()
             antes = leer_indice()
             reporte["antes"] = antes
+            exigir_core_vacio_en_laboratorio(antes)
             ids = comprobar_estado(documentos, antes)
             for doc in reporte["plan"]:
                 doc["accion"] = "sustituir" if doc["id"] in ids else "crear"
@@ -189,7 +199,9 @@ def ejecutar(corpus=CORPUS, aplicar=False, confirmacion=None, salida=None):
                 guardar_nuevo(salida / "documentos.json", documentos)
                 # Revisar otra vez justo antes del update; requiere ausencia de escritores concurrentes.
                 exigir(instantanea() == estado, "El esquema cambió antes de escribir")
-                comprobar_estado(documentos, leer_indice())
+                estado_actual = leer_indice()
+                exigir_core_vacio_en_laboratorio(estado_actual)
+                comprobar_estado(documentos, estado_actual)
                 exigir(cargar_completo(corpus) == (documentos, validacion), "Los archivos de entrada cambiaron")
                 reporte["escritura_intentada"] = True
                 # Lista de documentos normales: sustitución completa por uniqueKey; nunca actualizaciones atómicas.
