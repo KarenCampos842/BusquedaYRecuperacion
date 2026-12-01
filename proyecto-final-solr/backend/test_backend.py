@@ -165,7 +165,7 @@ def test_upload_pdf_real_y_rechazo_extension(mock_solr):
             files={"file": ("guia_formularios_html.pdf", f, "application/pdf")},
             data={"titulo": "Guía Formularios HTML", "categoria": "HTML"},
         )
-    assert resp_pdf.status_code == 201
+    assert resp_pdf.status_code == 201, resp_pdf.text
     body = resp_pdf.json()
     assert body["status"] == "indexed"
     assert body["document"]["titulo"] == "Guía Formularios HTML"

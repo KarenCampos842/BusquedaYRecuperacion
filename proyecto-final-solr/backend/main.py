@@ -198,17 +198,24 @@ async def upload_pdf(
         )
 
     # Guarda el PDF en un archivo temporal para extraer su texto y lo indexa en Solr
-    with tempfile.NamedTemporaryFile(suffix=".pdf", delete=True) as tmp:
-        tmp.write(contenido_bytes)
-        tmp.flush()
+    with tempfile.TemporaryDirectory() as temp_dir:
+        ruta_pdf = Path(temp_dir) / "documento.pdf"
+        ruta_pdf.write_bytes(contenido_bytes)
+
         try:
-            doc_solr = convertir_pdf_a_documento(tmp.name, categoria=categoria)
+            doc_solr = convertir_pdf_a_documento(
+                ruta_pdf,
+                categoria=categoria
+            )
         except ErrorDocumentoPDF as exc:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail={"code": "INVALID_QUERY", "message": f"No se pudo procesar el PDF: {exc}", "details": None},
+                detail={
+                    "code": "INVALID_QUERY",
+                    "message": f"No se pudo procesar el PDF: {exc}",
+                    "details": None,
+                },
             ) from exc
-
     if titulo and titulo.strip():
         doc_solr["titulo"] = titulo.strip()
 
