@@ -64,8 +64,8 @@ class _SinRedireccion(HTTPRedirectHandler):
         return None
 
 
-def abrir_solr(peticion, *, timeout: int):
-    """Las peticiones a un destino alternativo no salen vía proxy o redirección."""
-    if not peticion.full_url.startswith(URL_PREDETERMINADA + "/"):
+def abrir_solr(peticion, *, timeout: int, directo: bool = False):
+    """Evita proxies y redirecciones en destinos alternativos o si se exige acceso directo."""
+    if directo or not peticion.full_url.startswith(URL_PREDETERMINADA + "/"):
         return build_opener(ProxyHandler({}), _SinRedireccion()).open(peticion, timeout=timeout)
     return urlopen(peticion, timeout=timeout)
