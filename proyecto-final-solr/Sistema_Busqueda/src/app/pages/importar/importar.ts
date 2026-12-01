@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { finalize } from 'rxjs';
 
 import { aErrorApi } from '../../core/http/error-api';
-import { Categoria, DocumentoIndexado } from '../../core/models/api.models';
+import { Categoria, DocumentoIndexado, RespuestaImportacion } from '../../core/models/api.models';
 import { CATEGORIAS, LIMITES, esCategoria } from '../../core/models/catalogos';
 import { BusquedaService } from '../../core/services/busqueda.service';
 import { ConexionService } from '../../core/services/conexion.service';
@@ -36,7 +36,7 @@ export class PaginaImportar {
   protected readonly arrastrando = signal(false);
   protected readonly enviando = signal(false);
   protected readonly error = signal('');
-  protected readonly indexado = signal<DocumentoIndexado | null>(null);
+  protected readonly importacion = signal<RespuestaImportacion | null>(null);
 
   constructor() {
     const pendiente = inject(ImportacionPendienteService).tomar();
@@ -92,7 +92,7 @@ export class PaginaImportar {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe({
-        next: (respuesta) => this.indexado.set(respuesta.document),
+        next: (respuesta) => this.importacion.set(respuesta),
         error: (error: unknown) => this.error.set(aErrorApi(error).message),
       });
   }
@@ -102,7 +102,7 @@ export class PaginaImportar {
   }
 
   protected reiniciar(): void {
-    this.indexado.set(null);
+    this.importacion.set(null);
     this.archivo.set(null);
     this.titulo.set('');
     this.categoria.set('General');
@@ -111,7 +111,7 @@ export class PaginaImportar {
   }
 
   private asignarArchivo(archivo: File | null): void {
-    this.indexado.set(null);
+    this.importacion.set(null);
     if (!archivo) {
       return;
     }

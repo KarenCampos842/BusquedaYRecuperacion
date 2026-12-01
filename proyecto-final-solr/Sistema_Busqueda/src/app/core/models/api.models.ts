@@ -6,6 +6,7 @@ export type CodigoError =
   | 'INVALID_QUERY'
   | 'NOT_FOUND'
   | 'UNSUPPORTED_MEDIA_TYPE'
+  | 'PDF_ID_CONFLICT'
   | 'VALIDATION_ERROR'
   | 'SOLR_UNAVAILABLE';
 
@@ -75,6 +76,7 @@ export interface DocumentoIndexado {
 
 export interface RespuestaImportacion {
   status: 'indexed';
+  created?: boolean;
   document: DocumentoIndexado;
 }
 

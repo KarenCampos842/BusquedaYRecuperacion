@@ -223,9 +223,10 @@ def importar_documento_pdf(
     if not aplicar:
         return {"estado": "simulacion", "accion": "omitir" if estado == "existente" else "crear", "id": documento["id"]}
     if estado == "existente":
-        return {"estado": "ya_indexado", "id": documento["id"]}
+        return {"estado": "ya_indexado", "id": documento["id"], "creado": False}
     _consultar("get", {"getVersions": 1, "wt": "json"})
     url = actualizacion + "?" + urlencode({"overwrite": "true", "failOnVersionConflicts": "true", "wt": "json"})
+    creado = True
     try:
         # La versión negativa condiciona el alta a que el ID no exista, incluso en el update log.
         _json_http("POST", url, [{**documento, "_version_": -1}])
@@ -236,6 +237,7 @@ def importar_documento_pdf(
         })["doc"]
         if actual is None or not _coincide_documento(actual, documento):
             raise
+        creado = False
     _json_http("POST", actualizacion + "?wt=json", {"commit": {"waitSearcher": True}})
     # Comprobación de estado después de commit, sin reintento automático.
     try:
@@ -244,7 +246,7 @@ def importar_documento_pdf(
         raise ErrorIndicePDF("El PDF cambió antes de poder verificar el commit.") from exc
     if not verificado:
         raise ErrorIndicePDF("No se pudo confirmar el PDF tras el commit; revisar ri manualmente")
-    return {"estado": "indexado_verificado", "id": documento["id"]}
+    return {"estado": "indexado_verificado", "id": documento["id"], "creado": creado}
 
 
 def main(argv=None) -> int:

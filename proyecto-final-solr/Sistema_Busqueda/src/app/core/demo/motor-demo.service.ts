@@ -220,13 +220,21 @@ export class MotorDemoService extends FuenteDatos {
       contenido: `Documento PDF importado: ${tituloFinal}. En modo de demostración solo se indexan el título y los metadatos del archivo.`,
     };
 
-    this.documentos = [...this.documentos.filter((d) => d.id !== documento.id), documento];
-    this.indice = this.indexar();
-    this.vocabulario = this.construirVocabulario();
+    const existente = this.documentos.find((d) => d.id === documento.id);
+    if (existente) {
+      if (existente.titulo !== documento.titulo || existente.categoria !== documento.categoria) {
+        return this.fallar('PDF_ID_CONFLICT', 'El PDF ya existe con metadatos diferentes.', 409);
+      }
+    } else {
+      this.documentos = [...this.documentos, documento];
+      this.indice = this.indexar();
+      this.vocabulario = this.construirVocabulario();
+    }
 
     const { id, categoria: categoriaFinal, tipo_fuente, fuente } = documento;
     return this.responder({
       status: 'indexed',
+      created: !existente,
       document: { id, titulo: tituloFinal, categoria: categoriaFinal, tipo_fuente, fuente },
     });
   }

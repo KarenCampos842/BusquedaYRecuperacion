@@ -217,7 +217,7 @@ async def upload_pdf(
                 categoria=categoria,
                 nombre_archivo=nombre,
             )
-        await solr.index_document(doc_solr)
+        creado = await solr.index_document(doc_solr)
     except ErrorDocumentoPDF as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -231,6 +231,7 @@ async def upload_pdf(
 
     return PdfUploadResponse(
         status="indexed",
+        created=creado,
         document=PdfUploadDocument(
             id=doc_solr["id"],
             titulo=doc_solr["titulo"],

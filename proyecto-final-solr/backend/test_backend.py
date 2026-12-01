@@ -277,6 +277,7 @@ def test_upload_pdf_indexa_y_reimporta_por_ambas_rutas(solr_pdf):
     assert respuesta.status_code == 201, respuesta.text
     assert respuesta.json() == {
         "status": "indexed",
+        "created": True,
         "document": {
             "id": "pdf:" + hashlib.sha256(MUESTRA_PDF.read_bytes()).hexdigest(),
             "titulo": "guia formularios html",
@@ -287,7 +288,7 @@ def test_upload_pdf_indexa_y_reimporta_por_ambas_rutas(solr_pdf):
     }
     repetida = subir_pdf("/api/v1/documents/pdf", categoria="HTML")
     assert repetida.status_code == 201
-    assert repetida.json() == respuesta.json()
+    assert repetida.json() == {**respuesta.json(), "created": False}
     assert len(solr_pdf.escrituras) == 2  # Un alta y su commit.
     assert len(solr_pdf.pdfs) == 1
 
@@ -298,7 +299,11 @@ def test_upload_pdf_metadatos_distintos_y_registros_duplicados(solr_pdf):
     assert primera.json()["document"]["titulo"] == "Guía de formularios"
     conflicto = subir_pdf(titulo="Otro título")
     assert conflicto.status_code == 409
-    assert conflicto.json()["error"]["code"] == "PDF_ID_CONFLICT"
+    assert conflicto.json()["error"] == {
+        "code": "PDF_ID_CONFLICT",
+        "message": "ID PDF ya existe con contenido o metadatos diferentes; se requiere revisión manual",
+        "details": None,
+    }
     assert solr_pdf.pdfs[0]["titulo"] == "Guía de formularios"
 
     solr_pdf.pdfs.append(solr_pdf.pdfs[0].copy())
@@ -443,7 +448,9 @@ def test_upload_pdf_recupera_alta_tras_fallo_del_commit(solr_pdf):
     assert solr_pdf.pdfs == []
 
     solr_pdf.fallo = None
-    assert subir_pdf().status_code == 201
+    recuperada = subir_pdf()
+    assert recuperada.status_code == 201
+    assert recuperada.json()["created"] is False
     assert solr_pdf.pendiente is None
     assert len(solr_pdf.pdfs) == 1
 
@@ -459,6 +466,7 @@ def test_upload_pdf_condicion_de_version_con_id_aun_no_visible(solr_pdf, identic
 
     if identico:
         assert respuesta.status_code == 201, respuesta.text
+        assert respuesta.json()["created"] is False
         assert solr_pdf.pdfs == [pendiente]
         assert len(solr_pdf.escrituras) == 2
     else:
