@@ -7,4 +7,11 @@ Verificación: `python scripts/verificar_solr.py`
 
 Detener: `docker compose down`
 
-Reinicio total: `docker compose down -v` y después `docker compose up -d`.
+En una instalación nueva, `solr-precreate` copia el [configset del proyecto](../../configuracion_solr/README.md)
+desde `/proyecto-config` al core `ri` en el volumen `solr_data`.
+Al recrear el contenedor, conserva el mismo volumen montado en `/var/solr`.
+`docker compose down -v` elimina ese volumen junto con el core, los documentos y los diccionarios.
+
+Si el volumen ya contiene `ri`, Solr usa la configuración almacenada en ese
+volumen. La [validación del laboratorio](../../configuracion_solr/README.md#validar-el-autocompletado-en-el-laboratorio)
+explica cómo aplicar solo el componente actualizado a un core existente en 8984.

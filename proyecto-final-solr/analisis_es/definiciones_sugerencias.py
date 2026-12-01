@@ -115,7 +115,7 @@ COMPONENTE_SUGGESTER = {
         "suggestAnalyzerFieldType": TIPO_SUGERENCIA,
         "indexPath": "suggester_titulos_es",
         "highlight": "false",
-        "buildOnStartup": "false",
+        "buildOnStartup": "true",
         "buildOnCommit": "true",
     }, {
         "name": DICCIONARIO_TERMINOS,
@@ -125,8 +125,9 @@ COMPONENTE_SUGGESTER = {
         # Sin "threshold": la Config API lo guarda como texto y Solr 10 exige número
         # (ClassCastException). El valor por defecto, 0, incluye todos los términos.
         "suggestAnalyzerFieldType": TIPO_SUGERENCIA,
+        "storeDir": "suggester_terminos_es",
         "exactMatchFirst": "true",
-        "buildOnStartup": "false",
+        "buildOnStartup": "true",
         "buildOnCommit": "true",
     }],
 }

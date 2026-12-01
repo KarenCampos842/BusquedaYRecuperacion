@@ -12,7 +12,7 @@
           "suggestAnalyzerFieldType":"text_sugerencia_es",
           "indexPath":"suggester_titulos_es",
           "highlight":"false",
-          "buildOnStartup":"false",
+          "buildOnStartup":"true",
           "buildOnCommit":"true"},
         {
           "name":"terminos_es",
@@ -20,8 +20,9 @@
           "dictionaryImpl":"HighFrequencyDictionaryFactory",
           "field":"contenido_vocabulario",
           "suggestAnalyzerFieldType":"text_sugerencia_es",
+          "storeDir":"suggester_terminos_es",
           "exactMatchFirst":"true",
-          "buildOnStartup":"false",
+          "buildOnStartup":"true",
           "buildOnCommit":"true"}]},
     "ortografia_es":{
       "name":"ortografia_es",

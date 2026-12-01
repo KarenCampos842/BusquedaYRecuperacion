@@ -3,8 +3,11 @@
 Ejecutar desde proyecto-final-solr/:  py -m unittest discover -s analisis_es -v
 """
 
+import hashlib
+import json
 import re
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import configurar_analizadores
@@ -41,6 +44,50 @@ def clases(tipo: dict) -> list[str]:
 
 
 class PruebasDefiniciones(unittest.TestCase):
+    def test_overlay_conserva_el_contrato_y_reconstruye_ambos_diccionarios(self):
+        paquete = Path(__file__).resolve().parents[1] / "configuracion_solr"
+        datos = json.loads((paquete / "conf/configoverlay.json").read_bytes())
+        componente = datos["searchComponent"]["sugerencias_es"]
+        handler = datos["requestHandler"]["/sugerencias"]
+        self.assertEqual(componente, COMPONENTE_SUGGESTER)
+        self.assertEqual(handler, HANDLER_SUGGESTER)
+        self.assertEqual(handler["defaults"]["suggest.dictionary"], ["terminos_es", "titulos_es"])
+
+        diccionarios = {config["name"]: config for config in componente["suggester"]}
+        self.assertEqual(len(componente["suggester"]), 2)
+        self.assertEqual(set(diccionarios), {"titulos_es", "terminos_es"})
+        for nombre, config in diccionarios.items():
+            with self.subTest(diccionario=nombre):
+                self.assertEqual(config["buildOnStartup"], "true")
+                self.assertEqual(config["buildOnCommit"], "true")
+                self.assertEqual(config["suggestAnalyzerFieldType"], "text_sugerencia_es")
+
+        titulos = diccionarios["titulos_es"]
+        self.assertEqual(titulos["lookupImpl"], "AnalyzingInfixLookupFactory")
+        self.assertEqual(titulos["dictionaryImpl"], "DocumentDictionaryFactory")
+        self.assertEqual(titulos["field"], "titulo_sugerencia")
+        self.assertEqual(titulos["indexPath"], "suggester_titulos_es")
+        self.assertNotIn("storeDir", titulos)
+
+        terminos = diccionarios["terminos_es"]
+        self.assertEqual(terminos["lookupImpl"], "AnalyzingLookupFactory")
+        self.assertEqual(terminos["dictionaryImpl"], "HighFrequencyDictionaryFactory")
+        self.assertEqual(terminos["field"], "contenido_vocabulario")
+        self.assertEqual(terminos["storeDir"], "suggester_terminos_es")
+
+    def test_manifiesto_del_configset(self):
+        paquete = Path(__file__).resolve().parents[1] / "configuracion_solr"
+        archivos = set()
+        for linea in (paquete / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+            esperado, ruta = linea.split("  ", 1)
+            archivos.add(ruta)
+            with self.subTest(archivo=ruta):
+                self.assertEqual(hashlib.sha256((paquete / ruta).read_bytes()).hexdigest(), esperado)
+        self.assertEqual(archivos, {
+            archivo.relative_to(paquete).as_posix()
+            for archivo in (paquete / "conf").rglob("*") if archivo.is_file()
+        })
+
     def test_nombres_nuevos_no_chocan_con_el_configset(self):
         nombres = {definicion["name"] for _, definicion in CONFIGURACION_SOLRCONFIG}
         self.assertFalse(nombres & NOMBRES_DEL_CONFIGSET_QUE_NO_SE_TOCAN)
