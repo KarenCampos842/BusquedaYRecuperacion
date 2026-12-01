@@ -7,9 +7,11 @@ import tempfile
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 
 # Agrega la carpeta raiz del proyecto al path para poder importar pdf_importacion
 ROOT_PROYECTO = Path(__file__).resolve().parents[1]
@@ -18,6 +20,7 @@ if str(ROOT_PROYECTO) not in sys.path:
 
 # Importa el conversor de PDF (noqa evita alerta del linter por importar despues de sys.path)
 from pdf_importacion.documento_solr import ErrorDocumentoPDF, convertir_pdf_a_documento  # noqa: E402
+from pdf_importacion.indexar_pdf_solr import ConflictoPDF  # noqa: E402
 
 from config import settings  # noqa: E402
 from schemas import (  # noqa: E402
@@ -87,7 +90,7 @@ async def handle_validation_error(_: Request, exc: RequestValidationError) -> JS
         error=ErrorDetail(
             code="VALIDATION_ERROR",
             message="Faltó un dato obligatorio o se envió con formato incorrecto.",
-            details=exc.errors(),
+            details=jsonable_encoder(exc.errors(), custom_encoder={ValueError: str}),
         )
     )
     return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, content=body.model_dump())
@@ -157,7 +160,13 @@ async def related_documents(
     return await solr.related(doc_id=doc_id, limit=limit)
 
 
-# Endpoint de carga de PDF: valida extension/tamano, extrae texto e indexa en Solr
+# Ambas rutas conservan el mismo contrato de importación.
+@app.post(
+    "/api/v1/documents/upload-pdf",
+    response_model=PdfUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Importación PDF"],
+)
 @app.post(
     "/api/v1/documents/pdf",
     response_model=PdfUploadResponse,
@@ -197,29 +206,28 @@ async def upload_pdf(
             },
         )
 
-    # Guarda el PDF en un archivo temporal para extraer su texto y lo indexa en Solr
-    with tempfile.TemporaryDirectory() as temp_dir:
-        ruta_pdf = Path(temp_dir) / "documento.pdf"
-        ruta_pdf.write_bytes(contenido_bytes)
-
-        try:
-            doc_solr = convertir_pdf_a_documento(
+    try:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            ruta_pdf = Path(temp_dir) / "documento.pdf"
+            ruta_pdf.write_bytes(contenido_bytes)
+            doc_solr = await run_in_threadpool(
+                convertir_pdf_a_documento,
                 ruta_pdf,
-                categoria=categoria
+                titulo=(titulo or "").strip() or None,
+                categoria=categoria,
+                nombre_archivo=nombre,
             )
-        except ErrorDocumentoPDF as exc:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail={
-                    "code": "INVALID_QUERY",
-                    "message": f"No se pudo procesar el PDF: {exc}",
-                    "details": None,
-                },
-            ) from exc
-    if titulo and titulo.strip():
-        doc_solr["titulo"] = titulo.strip()
-
-    await solr.index_document(doc_solr)
+        await solr.index_document(doc_solr)
+    except ErrorDocumentoPDF as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail={"code": "INVALID_QUERY", "message": f"No se pudo procesar el PDF: {exc}", "details": None},
+        ) from exc
+    except ConflictoPDF as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "PDF_ID_CONFLICT", "message": str(exc), "details": None},
+        ) from exc
 
     return PdfUploadResponse(
         status="indexed",

@@ -23,9 +23,9 @@ flowchart LR
 | :--- | :--- |
 | **`config.py`** | Centraliza la configuración del servidor usando variables de entorno (`.env`): URL de Solr, nombre del core (`ri`), timeout, pesos de relevancia `eDisMax` (`titulo^4 contenido^1`), tamaño fijo de página (`10`), límite de PDF (`10 MB`) y permisos CORS para Angular. |
 | **`schemas.py`** | Define los modelos Pydantic (moldes de datos) que validan todas las respuestas de la API según el contrato `P00-04` (`SearchResponse`, `SuggestResponse`, `SpellcheckResponse`, `RelatedResponse`, `PdfUploadResponse` y `ErrorResponse`). |
-| **`solr_client.py`** | Es el cliente HTTP asíncrono (`httpx`) que se comunica con Apache Solr. Construye las consultas `eDisMax`, sanea operadores booleanos (`AND`, `OR`, `NOT`), aplica filtros de facetas (`fq`), extrae *snippets*, combina sugerencias de `terminos_es` y `titulos_es`, consulta ortografía, busca relacionados (*MoreLikeThis*) e indexa documentos. |
-| **`main.py`** | Expone la API REST en FastAPI bajo `/api/v1`, configura CORS, centraliza el manejo uniforme de errores (`400`, `404`, `415`, `422`, `503`) y conecta los 6 endpoints con `SolrClient` y con el extractor de PDF (`pdf_importacion`). |
-| **`test_backend.py`** | Contiene 9 pruebas automatizadas con `pytest` y `TestClient` (usando un `SolrClient` simulado) para verificar que todos los endpoints, validaciones y códigos de error funcionen sin depender de tener Solr encendido. |
+| **`solr_client.py`** | Es el cliente HTTP asíncrono (`httpx`) que se comunica con Apache Solr. Construye las consultas `eDisMax`, sanea operadores booleanos (`AND`, `OR`, `NOT`), aplica filtros de facetas (`fq`), extrae *snippets*, combina sugerencias de `terminos_es` y `titulos_es`, consulta ortografía, busca relacionados (*MoreLikeThis*) y delega la importación al indexador protegido de PDF. |
+| **`main.py`** | Expone la API REST en FastAPI bajo `/api/v1`, configura CORS, centraliza el manejo uniforme de errores (`400`, `404`, `409`, `415`, `422`, `503`) y conecta las rutas con `SolrClient` y con el extractor de PDF (`pdf_importacion`). |
+| **`test_backend.py`** | Usa `pytest` y `TestClient` con dobles de prueba. Las pruebas de importación ejecutan el indexador y simulan el transporte a Solr. |
 | **`requirements.txt`** | Lista las dependencias necesarias (`fastapi`, `uvicorn`, `httpx`, `pydantic-settings`, `python-multipart`, `pypdf`, `pytest`). |
 
 ---
@@ -33,6 +33,8 @@ flowchart LR
 ## 3. Ejecución Local
 
 > **Requisito previo:** Tener encendido **Apache Solr 10** en `http://localhost:8983` con el core `ri` configurado e indexado.
+
+La importación HTTP de PDF requiere `RI_SOLR_LAB=1`, `SOLR_CORE=ri` y que `SOLR_BASE_URL` y `RI_SOLR_URL` coincidan en uno de estos destinos: `http://127.0.0.1:8984/solr` o `http://localhost:8984/solr`. El destino predeterminado `http://localhost:8983/solr` se rechaza con `503 SOLR_UNAVAILABLE` en ambas rutas de importación HTTP. `RI_SOLR_URL` y `RI_SOLR_LAB` se leen del entorno del proceso. La importación requiere el esquema del proyecto, los 60 documentos MDN aprobados y el registro de actualizaciones de Solr. El importador compartido usa un timeout de 20 segundos por petición a Solr.
 
 ### En Windows (PowerShell)
 ```powershell

@@ -6,6 +6,16 @@ import unicodedata
 from typing import Any
 
 import httpx
+from starlette.concurrency import run_in_threadpool
+
+from analisis_es.destino_solr import ErrorDestinoSolr, URLS_LABORATORIO, es_laboratorio
+from pdf_importacion.indexar_pdf_solr import (
+    CONFIRMACION,
+    CORE,
+    ConflictoPDF,
+    ErrorIndicePDF,
+    importar_documento_pdf,
+)
 
 from config import settings
 from schemas import (
@@ -82,16 +92,6 @@ class SolrClient:
                 return resp.json()
         except (httpx.HTTPError, ValueError) as exc:
             raise SolrUnavailableError(f"Error al consultar Solr ({endpoint}): {exc}") from exc
-
-    # Envia una peticion POST con cuerpo JSON a Solr (usado para indexar documentos)
-    async def _post_json(self, endpoint: str, payload: Any, params: dict[str, Any] | None = None) -> dict[str, Any]:
-        try:
-            async with httpx.AsyncClient(timeout=self.timeout) as client:
-                resp = await client.post(self._url(endpoint), json=payload, params=params)
-                resp.raise_for_status()
-                return resp.json()
-        except (httpx.HTTPError, ValueError) as exc:
-            raise SolrUnavailableError(f"Error al enviar datos a Solr ({endpoint}): {exc}") from exc
 
     # Verifica que el core de Solr este encendido respondiendo al ping
     async def health(self) -> HealthResponse:
@@ -311,6 +311,19 @@ class SolrClient:
 
         return RelatedResponse(source_id=doc_id, related=related_items)
 
-    # Envia un documento nuevo (ej. PDF extraido) a Solr y confirma con commit=true
     async def index_document(self, doc: dict[str, Any]) -> None:
-        await self._post_json("update", [doc], params={"commit": "true"})
+        """Importa un PDF mediante el flujo protegido compartido con la consola."""
+        try:
+            if not es_laboratorio():
+                raise ErrorDestinoSolr("La importación HTTP de PDF requiere RI_SOLR_LAB=1.")
+            if self.core != CORE or self.base_url not in URLS_LABORATORIO:
+                raise ErrorDestinoSolr(
+                    "La importación HTTP de PDF requiere el core ri y una URL local de laboratorio en el puerto 8984."
+                )
+            await run_in_threadpool(
+                importar_documento_pdf, doc, aplicar=True, confirmar=CONFIRMACION, base_esperada=self.base_url,
+            )
+        except ConflictoPDF:
+            raise
+        except (ErrorDestinoSolr, ErrorIndicePDF) as exc:
+            raise SolrUnavailableError(str(exc)) from exc

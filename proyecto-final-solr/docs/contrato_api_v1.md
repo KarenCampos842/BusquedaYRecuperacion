@@ -203,20 +203,21 @@ Devuelve otros documentos parecidos al que el usuario eligió.
 
 ### 2.6. Importar PDF (`POST /api/v1/documents/pdf`)
 Recibe un archivo `.pdf` desde Angular para extraer su texto e indexarlo en Solr.
+`POST /api/v1/documents/upload-pdf` es un alias con el mismo contrato.
 
 * **Qué se envía (como formulario de archivo `multipart/form-data`):**
   * `file` **(obligatorio):** El archivo `.pdf` (máximo 10 MB).
   * `titulo` *(opcional)*: Título personalizado; si no se envía, se usa el nombre del archivo.
   * `categoria` *(opcional, por defecto `"General"`)*: `JavaScript`, `HTML`, `CSS` o `General`.
 
-* **Respuesta `201 Created`:**
+* **Respuesta `201 Created`** para un alta verificada o una reimportación idéntica. El ID es `pdf:` seguido del SHA-256 completo de los bytes del archivo.
 ```json
 {
   "status": "indexed",
   "document": {
-    "id": "pdf:a3f9c1e2b4d0",
-    "titulo": "Noches Blancas",
-    "categoria": "General",
+    "id": "pdf:768847d403914513d6ac0ed74bd697e5dc634eef4e2f0bf11a78ef4c2c7af9e1",
+    "titulo": "guia formularios html",
+    "categoria": "HTML",
     "tipo_fuente": "pdf",
     "fuente": "PDF local"
   }
@@ -243,6 +244,7 @@ Si algo sale mal, FastAPI siempre responde con esta misma estructura para que An
 | :--- | :--- | :--- |
 | `400` | `INVALID_QUERY` | Parámetro inválido o archivo PDF corrupto/vacío. |
 | `404` | `NOT_FOUND` | El `doc_id` pedido en `/related` no existe en Solr. |
+| `409` | `PDF_ID_CONFLICT` | El ID ya está ocupado y no se puede confirmar una reimportación idéntica. |
 | `415` | `UNSUPPORTED_MEDIA_TYPE` | Se intentó subir un archivo que no es `.pdf`. |
 | `422` | `VALIDATION_ERROR` | Faltó un dato obligatorio o se envió con formato incorrecto. |
-| `503` | `SOLR_UNAVAILABLE` | Apache Solr está apagado o no responde. |
+| `503` | `SOLR_UNAVAILABLE` | Apache Solr no responde correctamente o no se pueden verificar las condiciones de seguridad de la importación. |

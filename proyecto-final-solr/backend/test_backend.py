@@ -1,13 +1,22 @@
 """Pruebas automatizadas del backend FastAPI (contrato P00-04 y tareas P04..P07)."""
 from __future__ import annotations
 
+import hashlib
+from io import BytesIO
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
 import pytest
 
+from config import settings
 from main import app, get_solr_client
+from analisis_es.destino_solr import URL_PREDETERMINADA
+from pdf_importacion import indexar_pdf_solr
+from pdf_importacion.documento_solr import CAMPOS, convertir_pdf_a_documento
 from schemas import (
     FacetItem,
     HealthResponse,
@@ -72,7 +81,6 @@ def mock_solr():
             )
         ],
     )
-    cliente.index_document.return_value = None
     app.dependency_overrides[get_solr_client] = lambda: cliente
     yield cliente
     app.dependency_overrides.clear()
@@ -150,24 +158,304 @@ def test_related_ok_y_404(mock_solr):
     assert resp_404.json()["error"]["code"] == "NOT_FOUND"
 
 
-def test_upload_pdf_real_y_rechazo_extension(mock_solr):
-    resp_txt = client.post(
-        "/api/v1/documents/pdf",
-        files={"file": ("nota.txt", b"hola", "text/plain")},
-    )
-    assert resp_txt.status_code == 415
-    assert resp_txt.json()["error"]["code"] == "UNSUPPORTED_MEDIA_TYPE"
+PDF_URL = "/api/v1/documents/upload-pdf"
+MUESTRA_PDF = Path(__file__).resolve().parents[1] / "pdf_importacion/muestras/guia_formularios_html.pdf"
 
-    muestra = Path(__file__).resolve().parents[1] / "pdf_importacion/muestras/guia_formularios_html.pdf"
-    with muestra.open("rb") as f:
-        resp_pdf = client.post(
-            "/api/v1/documents/pdf",
-            files={"file": ("guia_formularios_html.pdf", f, "application/pdf")},
-            data={"titulo": "Guía Formularios HTML", "categoria": "HTML"},
-        )
-    assert resp_pdf.status_code == 201, resp_pdf.text
-    body = resp_pdf.json()
-    assert body["status"] == "indexed"
-    assert body["document"]["titulo"] == "Guía Formularios HTML"
-    assert body["document"]["categoria"] == "HTML"
-    mock_solr.index_document.assert_awaited_once()
+
+class SolrPDFSimulado:
+    """Sustituye solo el transporte. El importador consulta un índice en memoria."""
+
+    def __init__(self, destino):
+        self.destino = urlsplit(destino).netloc
+        self.mdn = [
+            {"id": ident, "categoria": categoria, "tipo_fuente": "web"}
+            for ident, categoria in indexar_pdf_solr._ids_mdn_aprobados().items()
+        ]
+        self.campos = [
+            {
+                "name": campo,
+                "stored": True,
+                "indexed": True,
+                "multiValued": False,
+                "docValues": campo in {"categoria", "tipo_fuente"},
+                "type": "text_es_proyecto" if campo in {"titulo", "contenido"} else "string",
+            }
+            for campo in sorted(CAMPOS)
+        ]
+        self.clave = "id"
+        self.registro_activo = True
+        self.pdfs = []
+        self.pendiente = None
+        self.lecturas = []
+        self.escrituras = []
+        self.fallo = None
+        self.confirmar = True
+
+    def abrir(self, peticion, *, timeout, directo):
+        assert directo
+        assert timeout > 0
+        url = urlsplit(peticion.full_url)
+        assert url.netloc == self.destino
+        assert url.path.startswith("/solr/ri/")
+        endpoint = url.path.removeprefix("/solr/ri/")
+        params = parse_qs(url.query)
+        assert params["wt"] == ["json"]
+        if peticion.get_method() == "GET":
+            self.lecturas.append(endpoint)
+            if endpoint == self.fallo:
+                raise URLError("Solr no disponible")
+            if endpoint == "schema/fields":
+                datos = {"fields": self.campos}
+            elif endpoint == "schema/uniquekey":
+                datos = {"uniqueKey": self.clave}
+            elif endpoint == "select":
+                prefix = "{!terms f=id}"
+                assert params["q"][0].startswith(prefix)
+                ids = params["q"][0].removeprefix(prefix).split(",")
+                docs = [doc for doc in self.mdn + self.pdfs if doc["id"] in ids]
+                datos = {"response": {"docs": docs[:int(params["rows"][0])], "numFound": len(docs)}}
+            else:
+                assert endpoint == "get"
+                if "getVersions" in params:
+                    datos = {"versions": []} if self.registro_activo else {}
+                else:
+                    assert self.pendiente["id"] == params["id"][0]
+                    datos = {"doc": self.pendiente}
+        else:
+            assert peticion.get_method() == "POST"
+            assert endpoint == "update"
+            cuerpo = json.loads(peticion.data)
+            self.escrituras.append(cuerpo)
+            if isinstance(cuerpo, list):
+                doc, = cuerpo
+                assert set(doc) == CAMPOS | {"_version_"}
+                assert doc["_version_"] == -1
+                assert params["failOnVersionConflicts"] == ["true"]
+                if self.fallo == "alta":
+                    raise URLError("Se perdió la conexión durante el alta")
+                if self.pendiente is not None:
+                    raise HTTPError(peticion.full_url, 409, "Version conflict", {}, None)
+                self.pendiente = {campo: doc[campo] for campo in CAMPOS}
+            else:
+                assert cuerpo == {"commit": {"waitSearcher": True}}
+                if self.fallo == "commit":
+                    return BytesIO(b"respuesta no JSON")
+                if self.confirmar:
+                    self.pdfs.append(self.pendiente)
+                    self.pendiente = None
+            datos = {}
+        return BytesIO(json.dumps({"responseHeader": {"status": 0}, **datos}).encode("utf-8"))
+
+
+@pytest.fixture
+def solr_pdf(monkeypatch, request):
+    host = getattr(request, "param", "localhost")
+    destino = f"http://{host}:8984/solr"
+    monkeypatch.setenv("RI_SOLR_URL", destino)
+    monkeypatch.setenv("RI_SOLR_LAB", "1")
+    solr = SolrPDFSimulado(destino)
+    monkeypatch.setattr(indexar_pdf_solr, "abrir_solr", solr.abrir)
+    monkeypatch.setitem(app.dependency_overrides, get_solr_client, lambda: SolrClient(base_url=destino, core="ri"))
+    return solr
+
+
+def subir_pdf(ruta=PDF_URL, **datos):
+    with MUESTRA_PDF.open("rb") as pdf:
+        return client.post(ruta, files={"file": (MUESTRA_PDF.name, pdf, "application/pdf")}, data=datos)
+
+
+@pytest.mark.parametrize("solr_pdf", ["localhost", "127.0.0.1"], indirect=True)
+def test_upload_pdf_indexa_y_reimporta_por_ambas_rutas(solr_pdf):
+    respuesta = subir_pdf(categoria="HTML")
+    assert respuesta.status_code == 201, respuesta.text
+    assert respuesta.json() == {
+        "status": "indexed",
+        "document": {
+            "id": "pdf:" + hashlib.sha256(MUESTRA_PDF.read_bytes()).hexdigest(),
+            "titulo": "guia formularios html",
+            "categoria": "HTML",
+            "tipo_fuente": "pdf",
+            "fuente": "PDF local",
+        },
+    }
+    repetida = subir_pdf("/api/v1/documents/pdf", categoria="HTML")
+    assert repetida.status_code == 201
+    assert repetida.json() == respuesta.json()
+    assert len(solr_pdf.escrituras) == 2  # Un alta y su commit.
+    assert len(solr_pdf.pdfs) == 1
+
+
+def test_upload_pdf_metadatos_distintos_y_registros_duplicados(solr_pdf):
+    primera = subir_pdf(titulo="  Guía de formularios  ")
+    assert primera.status_code == 201, primera.text
+    assert primera.json()["document"]["titulo"] == "Guía de formularios"
+    conflicto = subir_pdf(titulo="Otro título")
+    assert conflicto.status_code == 409
+    assert conflicto.json()["error"]["code"] == "PDF_ID_CONFLICT"
+    assert solr_pdf.pdfs[0]["titulo"] == "Guía de formularios"
+
+    solr_pdf.pdfs.append(solr_pdf.pdfs[0].copy())
+    assert subir_pdf(titulo="Guía de formularios").status_code == 409
+    assert len(solr_pdf.escrituras) == 2
+
+
+@pytest.mark.parametrize(("archivo", "datos", "codigo"), [
+    (("nota.txt", b"hola"), {}, 415),
+    (("vacio.pdf", b""), {}, 400),
+    (("corrupto.pdf", b"no es PDF"), {}, 400),
+    (None, {"file": "no es un archivo"}, 422),
+    (None, {}, 422),
+])
+def test_upload_pdf_rechaza_archivos_invalidos(solr_pdf, archivo, datos, codigo):
+    files = {"file": archivo} if archivo else None
+    respuesta = client.post(PDF_URL, files=files, data=datos)
+    assert respuesta.status_code == codigo
+    assert respuesta.json()["error"]["code"] == {
+        400: "INVALID_QUERY",
+        415: "UNSUPPORTED_MEDIA_TYPE",
+        422: "VALIDATION_ERROR",
+    }[codigo]
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+@pytest.mark.parametrize("datos", [{"categoria": "Otros"}, {"titulo": "Sin\ncontrol"}, {"titulo": "--"}])
+def test_upload_pdf_rechaza_metadatos_invalidos(solr_pdf, datos):
+    assert subir_pdf(**datos).status_code == 400
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+def test_upload_pdf_rechaza_archivo_grande(solr_pdf, monkeypatch):
+    monkeypatch.setattr(settings, "max_pdf_size_bytes", MUESTRA_PDF.stat().st_size - 1)
+    assert subir_pdf().status_code == 400
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+def test_upload_pdf_nunca_envia_un_id_mdn(solr_pdf, monkeypatch):
+    documento = convertir_pdf_a_documento(MUESTRA_PDF)
+    documento["id"] = solr_pdf.mdn[0]["id"]
+    monkeypatch.setattr("main.convertir_pdf_a_documento", lambda *args, **kwargs: documento)
+    respuesta = subir_pdf()
+    assert respuesta.status_code == 400
+    assert "ID PDF" in respuesta.json()["error"]["message"]
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+@pytest.mark.parametrize("estado", ["ausente", "duplicado", "categoria", "tipo_fuente", "esquema", "clave", "registro"])
+def test_upload_pdf_bloquea_indice_incompatible(solr_pdf, estado):
+    if estado == "ausente":
+        solr_pdf.mdn.pop()
+    elif estado == "duplicado":
+        solr_pdf.mdn.append(solr_pdf.mdn[0].copy())
+    elif estado == "categoria":
+        solr_pdf.mdn[0]["categoria"] = "General"
+    elif estado == "tipo_fuente":
+        solr_pdf.mdn[0]["tipo_fuente"] = "pdf"
+    elif estado == "esquema":
+        solr_pdf.campos[0]["indexed"] = False
+    elif estado == "clave":
+        solr_pdf.clave = "titulo"
+    else:
+        solr_pdf.registro_activo = False
+
+    respuesta = subir_pdf()
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert solr_pdf.escrituras == []
+
+
+@pytest.mark.parametrize("configuracion", ["otro_core", "otra_url", "laboratorio_desactivado"])
+def test_upload_pdf_bloquea_destino_incorrecto(solr_pdf, monkeypatch, configuracion):
+    if configuracion == "otro_core":
+        monkeypatch.setitem(app.dependency_overrides, get_solr_client, lambda: SolrClient(
+            base_url="http://localhost:8984/solr", core="otro",
+        ))
+    elif configuracion == "otra_url":
+        monkeypatch.setenv("RI_SOLR_URL", "http://127.0.0.1:8984/solr")
+    else:
+        monkeypatch.setenv("RI_SOLR_LAB", "0")
+
+    assert subir_pdf().status_code == 503
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+@pytest.mark.parametrize("ruta", [PDF_URL, "/api/v1/documents/pdf"])
+@pytest.mark.parametrize(("modo_lab", "ri_solr_url"), [
+    (None, None),
+    ("0", URL_PREDETERMINADA),
+    ("1", None),
+    ("1", URL_PREDETERMINADA),
+])
+def test_upload_pdf_rechaza_produccion(solr_pdf, monkeypatch, ruta, modo_lab, ri_solr_url):
+    for nombre, valor in {"RI_SOLR_LAB": modo_lab, "RI_SOLR_URL": ri_solr_url}.items():
+        if valor is None:
+            monkeypatch.delenv(nombre)
+        else:
+            monkeypatch.setenv(nombre, valor)
+    monkeypatch.setitem(app.dependency_overrides, get_solr_client, lambda: SolrClient(
+        base_url=URL_PREDETERMINADA, core="ri",
+    ))
+
+    respuesta = subir_pdf(ruta)
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+def test_upload_pdf_no_acepta_destino_en_la_peticion(solr_pdf, monkeypatch):
+    monkeypatch.delenv("RI_SOLR_LAB")
+    monkeypatch.delenv("RI_SOLR_URL")
+    monkeypatch.setitem(app.dependency_overrides, get_solr_client, lambda: SolrClient(
+        base_url=URL_PREDETERMINADA, core="ri",
+    ))
+
+    respuesta = subir_pdf(
+        f"{PDF_URL}?RI_SOLR_LAB=1&RI_SOLR_URL=http://localhost:8984/solr",
+        RI_SOLR_LAB="1",
+        SOLR_BASE_URL="http://localhost:8984/solr",
+        SOLR_CORE="ri",
+    )
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert solr_pdf.lecturas == solr_pdf.escrituras == []
+
+
+@pytest.mark.parametrize(("fallo", "post_esperados"), [("select", 0), ("alta", 1), ("commit", 2), (None, 2)])
+def test_upload_pdf_reporta_fallos_de_solr(solr_pdf, fallo, post_esperados):
+    solr_pdf.fallo = fallo
+    solr_pdf.confirmar = False
+    respuesta = subir_pdf()
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert len(solr_pdf.escrituras) == post_esperados
+
+
+def test_upload_pdf_recupera_alta_tras_fallo_del_commit(solr_pdf):
+    solr_pdf.fallo = "commit"
+    assert subir_pdf().status_code == 503
+    assert solr_pdf.pendiente is not None
+    assert solr_pdf.pdfs == []
+
+    solr_pdf.fallo = None
+    assert subir_pdf().status_code == 201
+    assert solr_pdf.pendiente is None
+    assert len(solr_pdf.pdfs) == 1
+
+
+@pytest.mark.parametrize("identico", [True, False])
+def test_upload_pdf_condicion_de_version_con_id_aun_no_visible(solr_pdf, identico):
+    pendiente = convertir_pdf_a_documento(MUESTRA_PDF)
+    if not identico:
+        pendiente["titulo"] = "Otra importación"
+    solr_pdf.pendiente = pendiente
+
+    respuesta = subir_pdf()
+
+    if identico:
+        assert respuesta.status_code == 201, respuesta.text
+        assert solr_pdf.pdfs == [pendiente]
+        assert len(solr_pdf.escrituras) == 2
+    else:
+        assert respuesta.status_code == 409
+        assert respuesta.json()["error"]["code"] == "PDF_ID_CONFLICT"
+        assert solr_pdf.pendiente == pendiente
+        assert len(solr_pdf.escrituras) == 1

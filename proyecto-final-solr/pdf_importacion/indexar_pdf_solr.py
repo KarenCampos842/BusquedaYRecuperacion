@@ -6,12 +6,13 @@ Modo predeterminado: SOLO LECTURA (preflight). Para escribir, se necesitan
 from __future__ import annotations
 
 import argparse
+from http.client import HTTPException
 import json
 from pathlib import Path
 import sys
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request
-from urllib.error import HTTPError, URLError
 
 from pdf_importacion.documento_solr import (
     CAMPOS, ErrorDocumentoPDF, convertir_pdf_a_documento, validar_documento_pdf,
@@ -27,18 +28,27 @@ class ErrorIndicePDF(RuntimeError):
     pass
 
 
+class ConflictoPDF(ErrorIndicePDF):
+    """El ID está ocupado y no se puede confirmar una reimportación idéntica."""
+
+
 def _json_http(metodo: str, url: str, cuerpo=None):
     proteger_peticion(metodo, url, cuerpo)
     datos = None if cuerpo is None else json.dumps(cuerpo, ensure_ascii=False).encode("utf-8")
     peticion = Request(url, data=datos, method=metodo,
                        headers={"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"})
     try:
-        with abrir_solr(peticion, timeout=20) as respuesta:
+        with abrir_solr(peticion, timeout=20, directo=True) as respuesta:
             salida = json.loads(respuesta.read().decode("utf-8"))
-    except (HTTPError, URLError, TimeoutError, ValueError, OSError) as exc:
+    except HTTPError as exc:
+        if exc.code == 409 and metodo == "POST" and isinstance(cuerpo, list):
+            raise ConflictoPDF("El ID del PDF ya existe en Solr.") from exc
         raise ErrorIndicePDF(f"Solr no respondió correctamente: {exc}") from exc
-    if salida.get("responseHeader", {}).get("status", 0) != 0:
-        raise ErrorIndicePDF(f"Solr respondió con error: {salida}")
+    except (HTTPException, OSError, ValueError) as exc:
+        raise ErrorIndicePDF(f"Solr no respondió correctamente: {exc}") from exc
+    cabecera = salida.get("responseHeader") if isinstance(salida, dict) else None
+    if not isinstance(cabecera, dict) or cabecera.get("status") != 0 or cabecera.get("partialResults"):
+        raise ErrorIndicePDF("Solr devolvió una respuesta inválida o incompleta.")
     return salida
 
 
@@ -60,7 +70,7 @@ def _ids_mdn_aprobados() -> dict[str, str]:
         raise ErrorIndicePDF("El corpus aprobado no contiene exactamente 60 documentos")
     ids = {}
     for doc in contenido:
-        if not isinstance(doc, dict) or not isinstance(doc.get("id"), str) or doc.get("categoria") not in {"JavaScript", "HTML", "CSS"} or doc.get("tipo_fuente") != "web" or doc["id"] in ids:
+        if not isinstance(doc, dict) or not isinstance(doc.get("id"), str) or doc.get("categoria") not in ("JavaScript", "HTML", "CSS") or doc.get("tipo_fuente") != "web" or doc["id"] in ids:
             raise ErrorIndicePDF("IDs o categorías inválidos en el corpus aprobado")
         ids[doc["id"]] = doc["categoria"]
     if sorted(ids.values()).count("CSS") != 20 or sorted(ids.values()).count("HTML") != 20 or sorted(ids.values()).count("JavaScript") != 20:
@@ -72,20 +82,31 @@ def _solr_por_ids(ids: list[str], campos: str):
     if not ids:
         return []
     # {!terms} evita que los caracteres de la URL o del hash se interpreten como operadores.
-    encontrados = _consultar("select", {"q": "{!terms f=id}" + ",".join(ids), "rows": len(ids), "fl": campos, "wt": "json"})["response"]
-    return encontrados["docs"]
+    encontrados = _consultar("select", {
+        "q": "{!terms f=id}" + ",".join(ids), "rows": len(ids) + 1, "fl": campos, "wt": "json",
+    }).get("response")
+    docs = encontrados.get("docs") if isinstance(encontrados, dict) else None
+    if (
+        not isinstance(docs, list)
+        or encontrados.get("numFound") != len(docs)
+        or encontrados.get("numFoundExact") is False
+        or any(not isinstance(doc, dict) for doc in docs)
+    ):
+        raise ErrorIndicePDF("Solr devolvió una lista de documentos inválida o incompleta.")
+    return docs
 
 
 def _validar_60_mdn():
     ids = _ids_mdn_aprobados()
     docs = _solr_por_ids(list(ids), ",".join(CAMPOS_MD))
     hallados = {}
-    for d in docs:
-        if d.get("id") in hallados:
-            raise ErrorIndicePDF("Solr devolvió un ID MDN duplicado")
-        hallados[d.get("id")] = d
+    for doc in docs:
+        ident = doc.get("id")
+        if not isinstance(ident, str) or ident in hallados:
+            raise ErrorIndicePDF("Solr devolvió un ID MDN inválido o duplicado")
+        hallados[ident] = doc
     if set(hallados) != set(ids):
-        faltan = list(set(ids)-set(hallados))
+        faltan = set(ids) - set(hallados)
         raise ErrorIndicePDF(f"Índice no contiene los 60 MDN aprobados; faltan {len(faltan)}")
     for ident, cat in ids.items():
         d = hallados[ident]
@@ -96,10 +117,21 @@ def _validar_60_mdn():
 
 def _validar_esquema():
     salida = _consultar("schema/fields", {"wt": "json"})
-    campos = {x["name"]: x for x in salida.get("fields", [])}
+    if _consultar("schema/uniquekey", {"wt": "json"}).get("uniqueKey") != "id":
+        raise ErrorIndicePDF("La clave única de Solr debe ser id.")
+    campos_solr = salida.get("fields")
+    if not isinstance(campos_solr, list):
+        raise ErrorIndicePDF("Solr no devolvió los campos del esquema.")
+    campos = {
+        campo["name"]: campo
+        for campo in campos_solr
+        if isinstance(campo, dict) and isinstance(campo.get("name"), str)
+    }
     for campo in CAMPOS:
         if campo not in campos or not campos[campo].get("stored") or not campos[campo].get("indexed"):
             raise ErrorIndicePDF(f"Campo Solr obligatorio no disponible: {campo}")
+    if campos["id"].get("type") != "string" or campos["id"].get("multiValued"):
+        raise ErrorIndicePDF("El ID de Solr debe ser una cadena monovalor.")
     for campo in ("categoria", "tipo_fuente"):
         if not campos[campo].get("docValues") or campos[campo].get("multiValued"):
             raise ErrorIndicePDF(f"Faceta incompatible: {campo}")
@@ -112,30 +144,39 @@ def _normalizar_solr(doc: dict) -> dict:
     return {k: (v[0] if isinstance(v, list) and len(v) == 1 else v) for k, v in doc.items()}
 
 
+def _coincide_documento(actual: dict, documento: dict) -> bool:
+    normalizado = _normalizar_solr(actual)
+    return all(normalizado.get(campo) == documento[campo] for campo in CAMPOS)
+
+
 def _preflight(documento: dict):
     validar_documento_pdf(documento)
     _validar_esquema()
-    _validar_60_mdn()
+    if documento["id"] in _validar_60_mdn():
+        raise ConflictoPDF("El ID pertenece al corpus MDN aprobado.")
     actuales = _solr_por_ids([documento["id"]], ",".join(sorted(CAMPOS)))
     if len(actuales) > 1:
-        raise ErrorIndicePDF("Solr devolvió múltiples registros con el mismo ID")
+        raise ConflictoPDF("Solr devolvió múltiples registros con el mismo ID")
     if actuales:
-        ya = _normalizar_solr(actuales[0])
-        if any(ya.get(k) != documento[k] for k in CAMPOS):
-            raise ErrorIndicePDF("ID PDF ya existe con contenido o metadatos diferentes; se requiere revisión manual")
+        if not _coincide_documento(actuales[0], documento):
+            raise ConflictoPDF("ID PDF ya existe con contenido o metadatos diferentes; se requiere revisión manual")
         return "existente"
     return "nuevo"
 
 
-def importar_documento_pdf(documento: dict, *, aplicar: bool = False, confirmar: str = "") -> dict:
+def importar_documento_pdf(
+    documento: dict, *, aplicar: bool = False, confirmar: str = "", base_esperada: str | None = None,
+) -> dict:
     """Función reutilizable por FastAPI; no importa dependencias HTTP del backend.
 
-    Verifica 60 MDN y esquema antes de escribir. No garantiza aislamiento si
-    otra aplicación escribe simultáneamente en Solr: usar un solo escritor.
+    Verifica los 60 MDN y el esquema. Solr solo inserta si el ID aún no existe.
     """
     if aplicar and confirmar != CONFIRMACION:
         raise ErrorIndicePDF(f"Falta confirmación explícita: {CONFIRMACION!r}")
-    actualizacion = f"{url_solr()}/{CORE}/update"
+    base = url_solr()
+    if base_esperada is not None and base != base_esperada:
+        raise ErrorDestinoSolr("La URL de importación debe coincidir con RI_SOLR_URL.")
+    actualizacion = f"{base}/{CORE}/update"
     if aplicar:
         proteger_peticion("POST", actualizacion, [documento])
     estado = _preflight(documento)
@@ -143,11 +184,26 @@ def importar_documento_pdf(documento: dict, *, aplicar: bool = False, confirmar:
         return {"estado": "simulacion", "accion": "omitir" if estado == "existente" else "crear", "id": documento["id"]}
     if estado == "existente":
         return {"estado": "ya_indexado", "id": documento["id"]}
-    url = actualizacion + "?" + urlencode({"overwrite": "true", "wt": "json"})
-    _json_http("POST", url, [documento])
+    if not isinstance(_consultar("get", {"getVersions": 1, "wt": "json"}).get("versions"), list):
+        raise ErrorIndicePDF("Solr debe tener habilitado el registro de actualizaciones para crear por versión.")
+    url = actualizacion + "?" + urlencode({"overwrite": "true", "failOnVersionConflicts": "true", "wt": "json"})
+    try:
+        # La versión negativa condiciona el alta a que el ID no exista, incluso en el update log.
+        _json_http("POST", url, [{**documento, "_version_": -1}])
+    except ConflictoPDF:
+        # Una petición concurrente o un commit fallido puede dejar un PDF idéntico sin visibilidad en /select.
+        actual = _consultar("get", {
+            "id": documento["id"], "fl": ",".join(sorted(CAMPOS)), "wt": "json",
+        }).get("doc")
+        if not isinstance(actual, dict) or not _coincide_documento(actual, documento):
+            raise
     _json_http("POST", actualizacion + "?wt=json", {"commit": {"waitSearcher": True}})
     # Comprobación de estado después de commit, sin reintento automático.
-    if _preflight(documento) != "existente":
+    try:
+        verificado = _preflight(documento) == "existente"
+    except ConflictoPDF as exc:
+        raise ErrorIndicePDF("El PDF cambió antes de poder verificar el commit.") from exc
+    if not verificado:
         raise ErrorIndicePDF("No se pudo confirmar el PDF tras el commit; revisar ri manualmente")
     return {"estado": "indexado_verificado", "id": documento["id"]}
 
