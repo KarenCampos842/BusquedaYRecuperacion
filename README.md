@@ -17,5 +17,9 @@ El objetivo de este proyecto es centralizar y organizar el código, documentaci�
   
 
 
+## Proyecto final
+
+La [guía de instalación en Windows](proyecto-final-solr/docs/instalacion_windows.md) cubre Solr, la carga del corpus MDN, FastAPI y Angular.
+
 ## 📌 Notas
 Este repositorio es de uso académico y está orientado al desarrollo de las entregas para el proyecto final.

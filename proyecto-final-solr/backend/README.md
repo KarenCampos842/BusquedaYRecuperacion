@@ -32,9 +32,9 @@ flowchart LR
 
 ## 3. Ejecución Local
 
-> **Requisito previo:** Tener encendido **Apache Solr 10** en `http://localhost:8983` con el core `ri` configurado e indexado.
+> **Requisito previo:** Tener encendido **Apache Solr 10** con el core `ri` configurado e indexado. El destino predeterminado es `http://localhost:8983/solr`. Para una instancia aislada con el sistema completo, sigue la [guía de instalación en Windows](../docs/instalacion_windows.md).
 
-La importación HTTP de PDF requiere `RI_SOLR_LAB=1`, `SOLR_CORE=ri` y que `SOLR_BASE_URL` y `RI_SOLR_URL` coincidan en uno de estos destinos: `http://127.0.0.1:8984/solr` o `http://localhost:8984/solr`. El destino predeterminado `http://localhost:8983/solr` se rechaza con `503 SOLR_UNAVAILABLE` en ambas rutas de importación HTTP. `RI_SOLR_URL` y `RI_SOLR_LAB` se leen del entorno del proceso. La importación requiere el esquema del proyecto, los 60 documentos MDN aprobados y el registro de actualizaciones de Solr. El importador compartido usa un timeout de 20 segundos por petición a Solr.
+La importación HTTP de PDF requiere `RI_SOLR_LAB=1`, `SOLR_CORE=ri` y que `SOLR_BASE_URL` y `RI_SOLR_URL` coincidan. En modo laboratorio, FastAPI exige también para las lecturas una URL HTTP con `localhost` o `127.0.0.1`, un puerto explícito distinto de `8983` y la ruta base `/solr`. El destino predeterminado `http://localhost:8983/solr` se rechaza con `503 SOLR_UNAVAILABLE` en ambas rutas de importación HTTP. `RI_SOLR_URL` y `RI_SOLR_LAB` se leen del entorno del proceso. La importación requiere el esquema del proyecto, los 60 documentos MDN aprobados y el registro de actualizaciones de Solr. El importador compartido usa un timeout de 20 segundos por petición a Solr.
 
 Ambas rutas, `POST /api/v1/documents/pdf` y `POST /api/v1/documents/upload-pdf`,
 mantienen HTTP 201 y los campos `status: "indexed"` y `document` en respuestas

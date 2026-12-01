@@ -9,11 +9,11 @@ y un volumen propio. Mantén un solo escritor en el laboratorio.
 
 `RI_SOLR_URL` conserva por defecto `http://localhost:8983/solr`.
 Para el laboratorio, configura también `RI_SOLR_LAB=1`. En ese modo el
-cliente solo acepta `http://127.0.0.1:8984/solr` o
-`http://localhost:8984/solr`, incluso para lecturas. Si la URL vuelve a 8983,
-el cliente se detiene. Para los destinos alternativos no usa proxy ni sigue
-redirecciones. Los comandos manuales de lectura de producción usan una URL
-separada. El configurador de esquema y los cargadores se ejecutan por ruta,
+cliente acepta HTTP con `localhost` o `127.0.0.1`, un puerto explícito distinto
+de 8983 y la ruta base `/solr`. El cliente se conecta directamente y descarta
+redirecciones. Los comandos de esta guía comprueban los contenedores y el
+puerto 8984 del laboratorio original. Para un contenedor nuevo, sigue la
+[guía de instalación en Windows](instalacion_windows.md). El configurador de esquema y los cargadores se ejecutan por ruta,
 y el importador y su verificador de PDF se ejecutan con `python -m`.
 
 ## 1. Preparar el laboratorio
@@ -122,10 +122,10 @@ El cliente HTTP de `analisis_es/solr_cliente.py` también atiende a
 tenían URLs fijas propias y ahora usan el mismo destino. Docker solo se usa
 para crear cores experimentales en el flujo local de siempre. Para este
 laboratorio, el nombre del contenedor se usa únicamente al consultar
-Docker desde PowerShell. No ejecutes los scripts docentes con URL fija:
-`kit/01_instalacion/scripts/verificar_solr.py`, los de `configuracion/`,
-`vectores/` y `evaluacion/` en `kit/02_recuperacion_informacion/`, ni
-los de `kit/03_recuperacion_web/solr/`.
+Docker desde PowerShell. `kit/01_instalacion/scripts/verificar_solr.py`
+comprueba el core en `RI_SOLR_URL`. Los ejemplos docentes en
+`kit/02_recuperacion_informacion/` y `kit/03_recuperacion_web/solr/` conservan
+su destino del kit.
 
 Los originales editables están en `analisis_es/recursos/`:
 `stopwords_es.txt`, `synonyms_es.txt` y `protwords_es.txt`. Para ensayar un

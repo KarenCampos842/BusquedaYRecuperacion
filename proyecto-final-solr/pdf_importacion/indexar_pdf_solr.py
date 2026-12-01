@@ -38,7 +38,7 @@ def _json_http(metodo: str, url: str, cuerpo=None):
     peticion = Request(url, data=datos, method=metodo,
                        headers={"Content-Type": "application/json; charset=utf-8", "Accept": "application/json"})
     try:
-        with abrir_solr(peticion, timeout=20, directo=True) as respuesta:
+        with abrir_solr(peticion, timeout=20) as respuesta:
             salida = json.loads(respuesta.read().decode("utf-8"))
     except HTTPError as exc:
         if exc.code == 409 and metodo == "POST" and isinstance(cuerpo, list):

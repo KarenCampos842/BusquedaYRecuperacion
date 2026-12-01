@@ -2,7 +2,7 @@
 
 Configset autónomo para Solr **10.0.0** (Lucene **10.3.2**), exportado el
 28 de noviembre de 2026 del core standalone `ri` de Joseph. Para instalarlo y
-reconstruir el índice, sigue la [guía P03-11](../docs/P03-11_regenerar_analizadores_e_indice.md).
+reconstruir el índice en un contenedor nuevo, sigue la [guía de instalación en Windows](../docs/instalacion_windows.md).
 
 | En `conf/` | Contenido |
 |---|---|

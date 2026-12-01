@@ -5,7 +5,9 @@ import hashlib
 from io import BytesIO
 import json
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
+
+import httpx
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlsplit
 
@@ -192,8 +194,7 @@ class SolrPDFSimulado:
         self.confirmar = True
         self.respuestas = {}
 
-    def abrir(self, peticion, *, timeout, directo):
-        assert directo
+    def abrir(self, peticion, *, timeout):
         assert timeout > 0
         url = urlsplit(peticion.full_url)
         assert url.netloc == self.destino
@@ -256,8 +257,7 @@ class SolrPDFSimulado:
 
 @pytest.fixture
 def solr_pdf(monkeypatch, request):
-    host = getattr(request, "param", "localhost")
-    destino = f"http://{host}:8984/solr"
+    destino = getattr(request, "param", "http://localhost:8985/solr")
     monkeypatch.setenv("RI_SOLR_URL", destino)
     monkeypatch.setenv("RI_SOLR_LAB", "1")
     solr = SolrPDFSimulado(destino)
@@ -271,7 +271,9 @@ def subir_pdf(ruta=PDF_URL, **datos):
         return client.post(ruta, files={"file": (MUESTRA_PDF.name, pdf, "application/pdf")}, data=datos)
 
 
-@pytest.mark.parametrize("solr_pdf", ["localhost", "127.0.0.1"], indirect=True)
+@pytest.mark.parametrize("solr_pdf", [
+    "http://localhost:8984/solr", "http://127.0.0.1:8985/solr", "http://localhost:19083/solr",
+], indirect=True)
 def test_upload_pdf_indexa_y_reimporta_por_ambas_rutas(solr_pdf):
     respuesta = subir_pdf(categoria="HTML")
     assert respuesta.status_code == 201, respuesta.text
@@ -375,14 +377,40 @@ def test_upload_pdf_bloquea_indice_incompatible(solr_pdf, estado):
     assert solr_pdf.escrituras == []
 
 
+
+@pytest.mark.parametrize(("backend_url", "core", "destino", "estado"), [
+    ("http://127.0.0.1:8985/solr", "ri", "http://127.0.0.1:8985/solr", 200),
+    (URL_PREDETERMINADA, "ri", "http://127.0.0.1:8985/solr", 503),
+    (URL_PREDETERMINADA, "ri", URL_PREDETERMINADA, 503),
+    ("http://127.0.0.1:8985/solr", "otro", "http://127.0.0.1:8985/solr", 503),
+])
+def test_salud_de_laboratorio_usa_el_mismo_destino(backend_url, core, destino, estado, monkeypatch):
+    monkeypatch.setenv("RI_SOLR_LAB", "1")
+    monkeypatch.setenv("RI_SOLR_URL", destino)
+    monkeypatch.setitem(app.dependency_overrides, get_solr_client, lambda: SolrClient(
+        base_url=backend_url, core=core,
+    ))
+    with patch("solr_client.httpx.AsyncClient") as transporte:
+        respuesta = httpx.Response(200, json={"status": "OK"}, request=httpx.Request("GET", backend_url))
+        get = AsyncMock(return_value=respuesta)
+        transporte.return_value.__aenter__.return_value.get = get
+        assert client.get("/api/v1/health").status_code == estado
+        if estado == 200:
+            transporte.assert_called_once_with(timeout=settings.solr_timeout_seconds, trust_env=False,
+                                               follow_redirects=False)
+            get.assert_awaited_once_with(destino + "/ri/admin/ping", params={"wt": "json"})
+        else:
+            transporte.assert_not_called()
+
+
 @pytest.mark.parametrize("configuracion", ["otro_core", "otra_url", "laboratorio_desactivado"])
 def test_upload_pdf_bloquea_destino_incorrecto(solr_pdf, monkeypatch, configuracion):
     if configuracion == "otro_core":
         monkeypatch.setitem(app.dependency_overrides, get_solr_client, lambda: SolrClient(
-            base_url="http://localhost:8984/solr", core="otro",
+            base_url="http://localhost:8985/solr", core="otro",
         ))
     elif configuracion == "otra_url":
-        monkeypatch.setenv("RI_SOLR_URL", "http://127.0.0.1:8984/solr")
+        monkeypatch.setenv("RI_SOLR_URL", "http://127.0.0.1:8985/solr")
     else:
         monkeypatch.setenv("RI_SOLR_LAB", "0")
 
