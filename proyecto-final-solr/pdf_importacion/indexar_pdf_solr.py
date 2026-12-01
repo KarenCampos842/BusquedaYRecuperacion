@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 import sys
 from urllib.error import HTTPError
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request
 
 from pdf_importacion.documento_solr import (
@@ -46,10 +46,50 @@ def _json_http(metodo: str, url: str, cuerpo=None):
         raise ErrorIndicePDF(f"Solr no respondió correctamente: {exc}") from exc
     except (HTTPException, OSError, ValueError) as exc:
         raise ErrorIndicePDF(f"Solr no respondió correctamente: {exc}") from exc
-    cabecera = salida.get("responseHeader") if isinstance(salida, dict) else None
-    if not isinstance(cabecera, dict) or cabecera.get("status") != 0 or cabecera.get("partialResults"):
-        raise ErrorIndicePDF("Solr devolvió una respuesta inválida o incompleta.")
+    invalida = "Solr devolvió una respuesta inválida o incompleta."
+    if not isinstance(salida, dict) or "error" in salida:
+        raise ErrorIndicePDF(invalida)
+
+    destino = urlsplit(url)
+    es_get = metodo == "GET" and destino.path == f"/solr/{CORE}/get"
+    # RealTime Get omite responseHeader por defecto. Si llega, también se valida.
+    if not es_get or "responseHeader" in salida:
+        cabecera = salida.get("responseHeader")
+        if (
+            not isinstance(cabecera, dict)
+            or type(cabecera.get("status")) is not int
+            or cabecera["status"] != 0
+            or cabecera.get("partialResults", False) is not False
+        ):
+            raise ErrorIndicePDF(invalida)
+    if es_get:
+        _validar_get(salida, parse_qs(destino.query))
     return salida
+
+
+def _validar_get(salida: dict, params: dict[str, list[str]]) -> None:
+    if params.get("getVersions") == ["1"]:
+        versiones = salida.get("versions")
+        if (
+            not isinstance(versiones, list)
+            or len(versiones) > 1
+            or any(type(v) is not int or not -(2**63) <= v < 2**63 for v in versiones)
+        ):
+            raise ErrorIndicePDF("Solr debe tener habilitado el registro de actualizaciones para crear por versión.")
+        return
+
+    ids = params.get("id", [])
+    if len(ids) == 1 and "ids" not in params and "doc" in salida:
+        doc = salida["doc"]
+        if doc is None:
+            return
+        if isinstance(doc, dict):
+            normalizado = _normalizar_solr(doc)
+            if normalizado.get("id") == ids[0] and all(
+                isinstance(normalizado.get(campo), str) for campo in CAMPOS
+            ):
+                return
+    raise ErrorIndicePDF("Solr devolvió una respuesta inválida o incompleta.")
 
 
 def _consultar(endpoint: str, params: dict):
@@ -184,8 +224,7 @@ def importar_documento_pdf(
         return {"estado": "simulacion", "accion": "omitir" if estado == "existente" else "crear", "id": documento["id"]}
     if estado == "existente":
         return {"estado": "ya_indexado", "id": documento["id"]}
-    if not isinstance(_consultar("get", {"getVersions": 1, "wt": "json"}).get("versions"), list):
-        raise ErrorIndicePDF("Solr debe tener habilitado el registro de actualizaciones para crear por versión.")
+    _consultar("get", {"getVersions": 1, "wt": "json"})
     url = actualizacion + "?" + urlencode({"overwrite": "true", "failOnVersionConflicts": "true", "wt": "json"})
     try:
         # La versión negativa condiciona el alta a que el ID no exista, incluso en el update log.
@@ -194,8 +233,8 @@ def importar_documento_pdf(
         # Una petición concurrente o un commit fallido puede dejar un PDF idéntico sin visibilidad en /select.
         actual = _consultar("get", {
             "id": documento["id"], "fl": ",".join(sorted(CAMPOS)), "wt": "json",
-        }).get("doc")
-        if not isinstance(actual, dict) or not _coincide_documento(actual, documento):
+        })["doc"]
+        if actual is None or not _coincide_documento(actual, documento):
             raise
     _json_http("POST", actualizacion + "?wt=json", {"commit": {"waitSearcher": True}})
     # Comprobación de estado después de commit, sin reintento automático.

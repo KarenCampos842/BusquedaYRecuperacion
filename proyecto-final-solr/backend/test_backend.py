@@ -190,6 +190,7 @@ class SolrPDFSimulado:
         self.escrituras = []
         self.fallo = None
         self.confirmar = True
+        self.respuestas = {}
 
     def abrir(self, peticion, *, timeout, directo):
         assert directo
@@ -217,16 +218,20 @@ class SolrPDFSimulado:
             else:
                 assert endpoint == "get"
                 if "getVersions" in params:
-                    datos = {"versions": []} if self.registro_activo else {}
+                    caso = "getVersions"
+                    datos = {"versions": [1883133816355160064]} if self.registro_activo else {}
                 else:
+                    caso = "getId"
                     assert self.pendiente["id"] == params["id"][0]
                     datos = {"doc": self.pendiente}
+                return BytesIO(json.dumps(self.respuestas.get(caso, datos)).encode("utf-8"))
         else:
             assert peticion.get_method() == "POST"
             assert endpoint == "update"
             cuerpo = json.loads(peticion.data)
             self.escrituras.append(cuerpo)
             if isinstance(cuerpo, list):
+                endpoint = "alta"
                 doc, = cuerpo
                 assert set(doc) == CAMPOS | {"_version_"}
                 assert doc["_version_"] == -1
@@ -237,6 +242,7 @@ class SolrPDFSimulado:
                     raise HTTPError(peticion.full_url, 409, "Version conflict", {}, None)
                 self.pendiente = {campo: doc[campo] for campo in CAMPOS}
             else:
+                endpoint = "commit"
                 assert cuerpo == {"commit": {"waitSearcher": True}}
                 if self.fallo == "commit":
                     return BytesIO(b"respuesta no JSON")
@@ -244,7 +250,8 @@ class SolrPDFSimulado:
                     self.pdfs.append(self.pendiente)
                     self.pendiente = None
             datos = {}
-        return BytesIO(json.dumps({"responseHeader": {"status": 0}, **datos}).encode("utf-8"))
+        datos = self.respuestas.get(endpoint, {"responseHeader": {"status": 0}, **datos})
+        return BytesIO(json.dumps(datos).encode("utf-8"))
 
 
 @pytest.fixture
@@ -459,3 +466,99 @@ def test_upload_pdf_condicion_de_version_con_id_aun_no_visible(solr_pdf, identic
         assert respuesta.json()["error"]["code"] == "PDF_ID_CONFLICT"
         assert solr_pdf.pendiente == pendiente
         assert len(solr_pdf.escrituras) == 1
+
+
+@pytest.mark.parametrize("datos", [
+    {"versions": []},
+    {"versions": [-1883133816355160064], "responseHeader": {"status": 0, "partialResults": False}},
+])
+def test_upload_pdf_acepta_versiones_validas(solr_pdf, datos):
+    solr_pdf.respuestas["getVersions"] = datos
+
+    respuesta = subir_pdf("/api/v1/documents/pdf")
+
+    assert respuesta.status_code == 201, respuesta.text
+    assert len(solr_pdf.escrituras) == 2
+
+
+@pytest.mark.parametrize("datos", [
+    [],
+    {"doc": None},
+    {"versions": None},
+    {"versions": "1883133816355160064"},
+    {"versions": [True]},
+    {"versions": [1.0]},
+    {"versions": [2**63]},
+    {"versions": [1, 2]},
+    {"versions": [1], "error": {"code": 500}},
+    {"versions": [1], "responseHeader": None},
+    {"versions": [1], "responseHeader": {}},
+    {"versions": [1], "responseHeader": {"status": False}},
+    {"versions": [1], "responseHeader": {"status": 500}},
+    {"versions": [1], "responseHeader": {"status": 0, "partialResults": "omitted"}},
+])
+def test_upload_pdf_rechaza_versiones_invalidas_antes_del_alta(solr_pdf, datos):
+    solr_pdf.respuestas["getVersions"] = datos
+
+    respuesta = subir_pdf("/api/v1/documents/pdf")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert solr_pdf.escrituras == []
+
+
+def test_upload_pdf_conserva_conflicto_si_get_devuelve_doc_nulo(solr_pdf):
+    solr_pdf.pendiente = convertir_pdf_a_documento(MUESTRA_PDF)
+    solr_pdf.respuestas["getId"] = {"doc": None}
+
+    respuesta = subir_pdf("/api/v1/documents/pdf")
+
+    assert respuesta.status_code == 409
+    assert respuesta.json()["error"]["code"] == "PDF_ID_CONFLICT"
+    assert len(solr_pdf.escrituras) == 1
+
+
+@pytest.mark.parametrize("datos", [
+    {},
+    {"doc": []},
+    {"doc": {}},
+    {"doc": None, "error": {"code": 500}},
+    {"doc": None, "responseHeader": {"status": 0, "partialResults": True}},
+])
+def test_upload_pdf_rechaza_get_por_id_invalido_sin_commit(solr_pdf, datos):
+    solr_pdf.pendiente = convertir_pdf_a_documento(MUESTRA_PDF)
+    solr_pdf.respuestas["getId"] = datos
+
+    respuesta = subir_pdf("/api/v1/documents/pdf")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert len(solr_pdf.escrituras) == 1
+
+
+def test_upload_pdf_rechaza_get_de_otro_id_sin_commit(solr_pdf):
+    solr_pdf.pendiente = convertir_pdf_a_documento(MUESTRA_PDF)
+    solr_pdf.respuestas["getId"] = {"doc": {**solr_pdf.pendiente, "id": "pdf:" + "0" * 64}}
+
+    respuesta = subir_pdf("/api/v1/documents/pdf")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert len(solr_pdf.escrituras) == 1
+
+
+@pytest.mark.parametrize(("endpoint", "carga", "intentos"), [
+    ("schema/fields", lambda solr: {"fields": solr.campos}, 0),
+    ("schema/uniquekey", lambda solr: {"uniqueKey": solr.clave}, 0),
+    ("select", lambda solr: {"response": {"docs": solr.mdn, "numFound": len(solr.mdn)}}, 0),
+    ("alta", lambda solr: {}, 1),
+    ("commit", lambda solr: {}, 2),
+])
+def test_upload_pdf_exige_cabecera_fuera_de_realtime_get(solr_pdf, endpoint, carga, intentos):
+    solr_pdf.respuestas[endpoint] = carga(solr_pdf)
+
+    respuesta = subir_pdf("/api/v1/documents/pdf")
+
+    assert respuesta.status_code == 503
+    assert respuesta.json()["error"]["code"] == "SOLR_UNAVAILABLE"
+    assert len(solr_pdf.escrituras) == intentos
