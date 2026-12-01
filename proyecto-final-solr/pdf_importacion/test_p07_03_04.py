@@ -95,11 +95,12 @@ class IndexacionPDF(TestCase):
 
     @mock.patch("pdf_importacion.indexar_pdf_solr._preflight")
     @mock.patch("pdf_importacion.indexar_pdf_solr._json_http")
-    def test_escribe_solo_confirmado_y_comprueba_commit(self, http, preflight):
+    @mock.patch("pdf_importacion.indexar_pdf_solr._consultar", return_value={"versions": []})
+    def test_escribe_solo_confirmado_y_comprueba_commit(self, consultar, http, preflight):
         preflight.side_effect = ["nuevo", "existente"]
         self.assertEqual(importar_documento_pdf(self.doc, aplicar=True, confirmar=CONFIRMACION)["estado"], "indexado_verificado")
         self.assertEqual(http.call_count, 2)
-        self.assertEqual(http.call_args_list[0].args[2], [self.doc])
+        self.assertEqual(http.call_args_list[0].args[2], [{**self.doc, "_version_": -1}])
         self.assertEqual(http.call_args_list[1].args[2], {"commit": {"waitSearcher": True}})
 
     @mock.patch("pdf_importacion.indexar_pdf_solr._preflight")
@@ -119,7 +120,8 @@ class IndexacionPDF(TestCase):
 
     @mock.patch("pdf_importacion.indexar_pdf_solr._preflight", side_effect=["nuevo", "nuevo"])
     @mock.patch("pdf_importacion.indexar_pdf_solr._json_http")
-    def test_post_sin_documento_verificado_da_error(self, http, preflight):
+    @mock.patch("pdf_importacion.indexar_pdf_solr._consultar", return_value={"versions": []})
+    def test_post_sin_documento_verificado_da_error(self, consultar, http, preflight):
         with self.assertRaises(ErrorIndicePDF):
             importar_documento_pdf(self.doc, aplicar=True, confirmar=CONFIRMACION)
         self.assertEqual(http.call_count, 2)
@@ -139,7 +141,10 @@ class SeguridadPreflight(TestCase):
         campos = [{"name": n, "stored": True, "indexed": True,
                    "type": "text_es_proyecto" if n in ("titulo", "contenido") else "string",
                    "docValues": n in ("categoria", "tipo_fuente"), "multiValued": False} for n in nombres]
-        consultar.return_value = {"fields": campos}
+        consultar.side_effect = lambda endpoint, params: {
+            "schema/fields": {"fields": campos},
+            "schema/uniquekey": {"uniqueKey": "id"},
+        }[endpoint]
         _validar_esquema()
         campos[0]["stored"] = False
         with self.assertRaises(ErrorIndicePDF):

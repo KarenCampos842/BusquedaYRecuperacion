@@ -7,7 +7,9 @@ import hashlib
 import json
 from pathlib import Path
 from urllib.parse import urlencode
-from urllib.request import urlopen
+from urllib.request import Request
+
+from analisis_es.destino_solr import abrir_solr, proteger_peticion, url_solr
 
 from pdf_importacion.documento_solr import convertir_pdf_a_documento
 from pdf_importacion import indexar_pdf_solr as importador
@@ -26,8 +28,9 @@ def main() -> None:
         (salida / nombre).write_text(json.dumps(datos, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
     def consultar(params):
-        url = "http://localhost:8983/solr/ri/select?" + urlencode(params, doseq=True)
-        with urlopen(url, timeout=20) as respuesta:
+        url = f"{url_solr()}/{importador.CORE}/select?" + urlencode(params, doseq=True)
+        proteger_peticion("GET", url)
+        with abrir_solr(Request(url, method="GET"), timeout=20) as respuesta:
             datos = json.load(respuesta)
         registro["consultas"].append({"fecha_utc": datetime.now(timezone.utc).isoformat(), "metodo": "GET", "url": url})
         if datos.get("responseHeader", {}).get("status") != 0:
