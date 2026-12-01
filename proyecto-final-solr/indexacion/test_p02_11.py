@@ -148,6 +148,24 @@ class IndexadorTests(unittest.TestCase):
     def cargar(self):
         return self.ejecutar(True)
 
+    def test_laboratorio_carga_unicamente_en_core_vacio(self):
+        with patch.dict(os.environ, {"RI_SOLR_URL": "http://127.0.0.1:8984/solr", "RI_SOLR_LAB": "1"}):
+            self.assertEqual(self.ejecutar()["estado"], "prueba_lista")
+            self.assertEqual(self.cargar()["estado"], "carga_verificada")
+            numero_escrituras = len(self.solr.escrituras)
+            with self.assertRaisesRegex(modulo.IndexacionError, "core vacío"):
+                self.cargar()
+            self.assertEqual(len(self.solr.escrituras), numero_escrituras)
+
+    def test_laboratorio_revalida_core_vacio_justo_antes_de_escribir(self):
+        vacio = {"response": {"numFound": 0, "docs": []}}
+        ocupado = {"response": {"numFound": 3, "docs": modulo.seleccionar(self.documentos)}}
+        with patch.dict(os.environ, {"RI_SOLR_URL": "http://localhost:8984/solr", "RI_SOLR_LAB": "1"}), \
+             patch.object(modulo, "leer_indice", side_effect=[vacio, ocupado, ocupado]):
+            with self.assertRaisesRegex(modulo.IndexacionError, "core vacío"):
+                self.cargar()
+        self.assertEqual(self.solr.escrituras, [])
+
     def test_esquema_completo(self):
         self.assertEqual(modulo.revisar_esquema(estado_p05()), [])
 

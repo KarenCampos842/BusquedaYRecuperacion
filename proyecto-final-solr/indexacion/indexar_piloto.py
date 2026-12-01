@@ -13,6 +13,7 @@ from configurar_esquema import (CORE, CONTRATO, PROYECTO, enviar, obtener, guard
 
 sys.path.insert(0, str(PROYECTO / "crawler"))
 from transformar_corpus_mdn import transformar_corpus, CUOTAS  # noqa: E402
+from analisis_es.destino_solr import es_laboratorio
 
 CORPUS = PROYECTO / "data/mdn/transformacion/transformacion_20261126T061527349966Z_68284317199543fbb7b8f960224db1d0/corpus_solr.json"
 
@@ -94,6 +95,8 @@ def verificar(documentos):
 
 
 def ejecutar(corpus=CORPUS, aplicar=False, salida=None):
+    if aplicar and es_laboratorio():
+        raise ValueError("En laboratorio use la carga completa de 60 MDN sobre el core vacío.")
     documentos, validacion = cargar_corpus(corpus)
     piloto = seleccionar(documentos)
     estado = instantanea()

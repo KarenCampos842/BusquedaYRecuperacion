@@ -44,6 +44,7 @@ from configurar_analizadores import agregar_o_reemplazar, configurar_tipos
 from corpus_prueba import cargar_corpus, reindexar_core_de_prueba
 from definiciones_tipos import TIPO_PROYECTO
 from solr_cliente import ErrorSolr, core_existe, exigir_solr, obtener
+from analisis_es.destino_solr import ErrorDestinoSolr, URL_PREDETERMINADA, url_solr
 
 CORE_VALIDACION = "ri_validacion_es"
 CAMPO_TITULO = "titulo"
@@ -387,6 +388,12 @@ def confirmar_evidencia_final(leer_respuesta=input) -> bool:
 
 def main(argumentos=None, leer_respuesta=input) -> None:
     opciones = leer_argumentos(argumentos)
+    try:
+        destino = url_solr()
+    except ErrorDestinoSolr as error:
+        raise SystemExit(str(error)) from error
+    if opciones.evidencia_final and destino != URL_PREDETERMINADA:
+        raise SystemExit("Use la validación local para un destino distinto de producción.")
     if opciones.evidencia_final and not confirmar_evidencia_final(leer_respuesta):
         raise SystemExit("Sin confirmación: no se generó evidencia final.")
     instante = datetime.now(timezone.utc)
